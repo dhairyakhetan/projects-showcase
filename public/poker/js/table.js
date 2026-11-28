@@ -257,6 +257,7 @@ export class TableScene {
     a.text(sub, px - w / 2 + 20 + lw + 14, 40 * k + 1, { size: 13 * k, color: "#bfb494", align: "left", shadow: null });
     const [, , vx1] = a.view;
     button(a, { id: "invite", x: vx1 - 16 - 86 * k, y: 40 * k, w: 172 * k, h: 40 * k, label: "Invite", icon: "plus", style: "ghost", size: 15 * k, iconSize: 17 * k, fn: () => this.invite() });
+    if (s.cfg.ownerEdge) this.pill(ctx, `OWNER'S LUCK · wins ~80%`, (vx0 + vx1) / 2, 40 * k, "#ffb199", 14 * k);
     button(a, { id: "settings", x: vx1 - 16 - 172 * k - 12 - 80 * k, y: 40 * k, w: 160 * k, h: 40 * k, label: "Settings", icon: "gear", style: "ghost", size: 15 * k, iconSize: 17 * k, fn: () => this.openPanel() });
   }
 
@@ -268,6 +269,7 @@ export class TableScene {
     const label = `${s.code}  ·  ${s.cfg.sb}/${s.cfg.bb}`, w = u.measure(label, { size: 13, weight: "bold", family: "num" }) + 26;
     u.panel(98, 10, w, 28, { r: 14, fill: "rgba(10,12,14,0.82)", border: "rgba(233,196,106,0.5)", bw: 1.1 });
     u.text(label, 98 + w / 2, 25, { size: 13, weight: "bold", family: "num", color: "#f6e3a8", shadow: null });
+    if (s.cfg.ownerEdge) { const bx = Math.max(u.W / 2, 98 + w + 16 + 70); ctx.save(); u.panel(bx - 72, 10, 144, 28, { r: 14, fill: "rgba(60,22,14,0.92)", border: "#ffb199", bw: 1.1 }); u.text("OWNER'S LUCK · ~80%", bx, 25, { size: 11, weight: "bold", family: "num", color: "#ffb199", shadow: null }); ctx.restore(); }
     const icons = [["fs", "fullscreen", () => a.toggleFullscreen()], ["snd", mono ? "mute" : "sound", () => a.toggleMute()], ["settings", "gear", () => this.openPanel()], ["invite", "plus", () => this.invite()]];
     icons.forEach(([id, icon, fn], i) => u.button({ id, x: u.W - 28 - (icons.length - 1 - i) * 48, y: 24, w: 42, h: 38, icon, style: "ghost", iconSize: 18, fn }));
     void ctx; void L;

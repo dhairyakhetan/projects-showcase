@@ -191,6 +191,15 @@ next.config.ts                only to switch on experimental.globalNotFound
     owner can hand the table over, remove players, or close it. Display (felt, card
     back, four-colour deck, sound, volume, animation speed) is per person; the lobby's
     "Playing as …" button opens the same Avatar/Display pages (`ProfileScene`).
+  - **Owner's luck** (Table tab, owner only, off by default; `ownerEdge`, `rigForOwner` in
+    `engine.js`): the owner wins about 80% of the hands they play. The deck is shuffled
+    first so the board is already known; if the owner would lose, they swap hole cards
+    with whoever would win. A running tally since it was switched on (reset on toggle or a
+    change of owner) decides how often to do it, like blackjack's win-rate setting, and
+    `npm run test:poker` measures it (80.0% over 3,000 hands for an owner who plays every
+    hand; an owner who folds can't win, so it's lower). **It is never hidden**: a badge
+    "OWNER'S LUCK · ~80%" shows at the top of every player's screen and the table log
+    announces it. Don't make it secret — it would be cheating the other players.
   - **Avatars** (`avatar.js`): a face is one **ID number**, an index into every
     combination of nine parts (head, skin, hair, hair colour, eyes, mouth, body, shirt,
     background) — 13,271,040 faces, drawn on the canvas, nothing stored as an image.

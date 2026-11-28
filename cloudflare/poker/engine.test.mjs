@@ -253,4 +253,34 @@ for (const players of [2, 3, 4, 5, 6]) {
   eq(E.nameTaken(t, "bot cleo"), true, "players can't pose as a bot");
 }
 
+// ------------------------------------------------------------------ owner's luck
+for (const [label, on] of [["off", false], ["on", true]]) {
+  for (const players of [3, 5]) {
+    const rng = seeded(players * 31 + (on ? 7 : 1)), rnd = () => rng(1e6) / 1e6;
+    const t = E.newTable("RIG");
+    for (let i = 0; i < players; i++) E.addPlayer(t, { id: "b" + i, name: "P" + i, bot: true });
+    t.host = 0; t.started = true;
+    if (on) E.setCfg(t, { ownerEdge: true });
+    let dealt = 0, won = 0;
+    for (let g = 0; g < 3000; g++) {
+      E.cleanup(t);
+      const before = t.seats.reduce((a, s) => a + (s ? s.chips : 0), 0);
+      if (!E.startHand(t, rng)) break;
+      dealt++;
+      // the owner plays every hand to the end (an owner who folds can't win it); the others play normally
+      while (t.hand.phase !== "done") { const c = t.hand.cur, d = c === 0 ? { action: "call" } : E.botDecide(t, c, rnd); E.act(t, c, d.action, d.amount); }
+      if (t.hand.result.won[0] > 0) won++;
+      eq(t.seats.reduce((a, s) => a + (s ? s.chips : 0), 0), before, "chips conserved with owner's luck");
+    }
+    const share = won / dealt;
+    console.log(`  owner's luck ${label}, ${players} players: owner won ${(share * 100).toFixed(1)}% of ${dealt} hands`);
+    if (on) ok(share > 0.75 && share < 0.85, `about 80%, got ${share}`); else ok(share < 0.7, "without the setting the owner is not near 80%");
+  }
+}
+{
+  const t = table(["A", "B", "C"]); t.host = 0; E.setCfg(t, { ownerEdge: true });
+  eq(t.cfg.ownerEdge, true); eq(t.log.some((l) => l.includes("Owner's luck is on")), true, "turning it on is announced in the table log");
+  const v = E.view(t, 1); eq(v.cfg.ownerEdge, true, "every player is told it's on");
+}
+
 console.log(`${n} poker engine assertions passed`);

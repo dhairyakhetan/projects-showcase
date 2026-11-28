@@ -106,7 +106,7 @@ export function tableTab(u, sc, x, y, w, h, isHost) {
   u.text((owner ? owner.name : "No owner") + (isHost ? " (you)" : ""), x + 62, y + 35, { size: 17, weight: "bold", family: "display", color: "#f6e3a8", align: "left", shadow: null, maxW: w - 380 });
   u.button({ id: "p-invite", x: x + w - (isHost ? 258 : 80), y: y + 27, w: isHost ? 120 : 140, h: 38, label: isHost ? "Copy link" : "Copy invite link", style: "dark", size: 13, fn: () => sc.invite() });
   if (isHost) u.button({ id: "p-close", x: x + w - 66, y: y + 27, w: 112, h: 38, label: "Close table", style: "red", size: 13, fn: () => sc.closeTable() });
-  const cw = (w - 20) / 2, rh = Math.min(66, (h - 72) / 3), y0 = y + 66, c = [x, x + cw + 20];
+  const cw = (w - 20) / 2, rh = Math.min(66, (h - 72) / 4), y0 = y + 66, c = [x, x + cw + 20];
   const cell = (i) => ({ x: c[i % 2], y: y0 + Math.floor(i / 2) * rh, w: cw });
   stepper(u, { id: "c-sb", name: "Blinds", text: `${cfg.sb} / ${cfg.bb}`, ...cell(0), enabled: isHost, prev: send("sb", SB, -1), next: send("sb", SB, 1) });
   stepper(u, { id: "c-st", name: "Starting chips", text: cfg.stack.toLocaleString("en-US"), ...cell(1), enabled: isHost, prev: send("stack", STACKS, -1), next: send("stack", STACKS, 1) });
@@ -114,6 +114,7 @@ export function tableTab(u, sc, x, y, w, h, isHost) {
   stepper(u, { id: "c-bs", name: "Bot speed", text: cfg.botSpeed, ...cell(3), enabled: isHost, prev: send("botSpeed", ["fast", "normal", "slow"], -1), next: send("botSpeed", ["fast", "normal", "slow"], 1) });
   stepper(u, { id: "c-by", name: "Bot style", text: cfg.botStyle, ...cell(4), enabled: isHost, prev: send("botStyle", ["careful", "balanced", "wild"], -1), next: send("botStyle", ["careful", "balanced", "wild"], 1) });
   stepper(u, { id: "c-rb", name: "Rebuys", text: cfg.rebuys ? "Allowed" : "Off", ...cell(5), enabled: isHost, prev: send("rebuys", [true, false], 1), next: send("rebuys", [true, false], 1) });
+  stepper(u, { id: "c-oe", name: "Owner's luck", text: cfg.ownerEdge ? "On · wins ~80%" : "Off", ...cell(6), enabled: isHost, prev: send("ownerEdge", [false, true], 1), next: send("ownerEdge", [false, true], 1) });
   if (!isHost) u.text(`Only ${owner?.name || "the owner"} can change these.`, x, y + h - 4, { size: 12, color: "#a99f88", align: "left", shadow: null });
 }
 

@@ -53,7 +53,8 @@ export class TablePanel {
     segRow(a, ctx, { id: "c-bs", label: "Bot speed", opts: [["fast", "Fast"], ["normal", "Normal"], ["slow", "Slow"]], val: cfg.botSpeed, x, y: r0 + row * 3, w, set: send("botSpeed"), enabled: isHost });
     segRow(a, ctx, { id: "c-by", label: "Bot style", sub: "How loose and bluffy they play", opts: [["careful", "Careful"], ["balanced", "Balanced"], ["wild", "Wild"]], val: cfg.botStyle, x, y: r0 + row * 4, w, set: send("botStyle"), enabled: isHost });
     segRow(a, ctx, { id: "c-rb", label: "Rebuys", sub: "Let broke players buy back in", opts: [[true, "Allowed"], [false, "Off"]], val: cfg.rebuys, x, y: r0 + row * 5, w, set: send("rebuys"), enabled: isHost });
-    a.text(isHost ? "Changes apply from the next hand." : `Only ${owner?.name || "the owner"} can change these.`, x, r0 + row * 5 + 54, { size: 13.5, color: "#a99f88", align: "left", shadow: null });
+    segRow(a, ctx, { id: "c-oe", label: "Owner's luck", sub: "Owner wins about 80% of hands. Shown to everyone", opts: [[false, "Off"], [true, "On · 80%"]], val: !!cfg.ownerEdge, x, y: r0 + row * 6, w, set: send("ownerEdge"), enabled: isHost });
+    a.text(isHost ? "Changes apply from the next hand." : `Only ${owner?.name || "the owner"} can change these.`, x, r0 + row * 6 + 54, { size: 13.5, color: "#a99f88", align: "left", shadow: null });
   }
 
   playersTab(ctx, x, y, w, isHost) {

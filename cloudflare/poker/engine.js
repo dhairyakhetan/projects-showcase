@@ -26,7 +26,11 @@ export const SETTING_CHOICES = {
   botSpeed: ["fast", "normal", "slow"],
   botStyle: ["careful", "balanced", "wild"],
   rebuys: [true, false],
+  ownerEdge: [false, true],
 };
+
+/** With "owner's luck" on, the owner wins about this share of the hands they're dealt into. */
+export const OWNER_EDGE = 0.8;
 
 export const STAKES = {
   low: { sb: 10, bb: 20, stack: 2000 },
@@ -122,7 +126,7 @@ export function handName(score) {
 
 // ------------------------------------------------------------------ table
 export function newTable(code, stake = "low") {
-  const cfg = { ...(STAKES[stake] || STAKES.low), turnSecs: 30, botSpeed: "normal", botStyle: "balanced", rebuys: true };
+  const cfg = { ...(STAKES[stake] || STAKES.low), turnSecs: 30, botSpeed: "normal", botStyle: "balanced", rebuys: true, ownerEdge: false };
   return { code, cfg, v: 0, host: -1, started: false, button: -1, seats: Array(SEATS).fill(null), hand: null, next: null, log: [], handNo: 0 };
 }
 
@@ -142,6 +146,7 @@ export function setCfg(t, patch) {
     if (!(k in patch) || !list.includes(patch[k]) || t.cfg[k] === patch[k]) continue;
     t.cfg[k] = patch[k]; changed = true;
     if (k === "sb") t.cfg.bb = patch[k] * 2;
+    if (k === "ownerEdge") { t.rig = { hands: 0, wins: 0 }; say(t, patch[k] ? `Owner's luck is on: the owner wins about ${OWNER_EDGE * 100}% of hands` : "Owner's luck is off"); }
   }
   if (changed) say(t, "Table settings changed");
   return changed;
@@ -175,7 +180,7 @@ export function removePlayer(t, i) {
   } else t.seats[i] = null;
   if (t.host === i) {
     const j = t.seats.findIndex((x, k) => x && !x.bot && !x.gone && k !== i);
-    t.host = j;
+    t.host = j; t.rig = { hands: 0, wins: 0 };
   }
 }
 
@@ -207,6 +212,7 @@ export function startHand(t, rng = cryptoInt) {
   const ring = [sb];
   for (let c = nextSeat(t, sb, inEl); c !== sb; c = nextSeat(t, c, inEl)) ring.push(c);
   for (let r = 0; r < 2; r++) for (const i of ring) h.p[i].cards.push(h.deck.pop());
+  if (t.cfg.ownerEdge) rigForOwner(t, h, rng);
   commit(t, sb, t.cfg.sb); commit(t, bb, t.cfg.bb);
   h.p[sb].last = `SB ${h.p[sb].bet}`; h.p[bb].last = `BB ${h.p[bb].bet}`;
   h.bet = Math.max(h.p[sb].bet, h.p[bb].bet);
@@ -216,6 +222,27 @@ export function startHand(t, rng = cryptoInt) {
   if (h.cur < 0 || !canAct(h, h.cur)) h.cur = nextSeat(t, bb, (i) => canAct(h, i));
   settle(t);
   return true;
+}
+
+/**
+ * Owner's luck: the deck is already shuffled, so the whole board is known. If the owner is
+ * behind, they swap hole cards with whoever would win. The target is tracked over the hands
+ * dealt since it was switched on (like blackjack's win-rate setting), and it is always shown at the table.
+ */
+function rigForOwner(t, h, rng) {
+  const o = t.host, rig = (t.rig ||= { hands: 0, wins: 0 });
+  if (o < 0 || !h.p[o]) return;
+  const need = OWNER_EDGE * (rig.hands + 1) - rig.wins;
+  rig.hands++;
+  h.rigged = need >= 1 || (need > 0 && rng(1000) / 1000 < need);
+  if (!h.rigged) return;
+  const n = h.deck.length, board = [h.deck[n - 2], h.deck[n - 3], h.deck[n - 4], h.deck[n - 6], h.deck[n - 8]];
+  let best = o, top = bestScore([...h.p[o].cards, ...board]);
+  for (const i of Object.keys(h.p).map(Number)) {
+    const sc = bestScore([...h.p[i].cards, ...board]);
+    if (sc > top) { top = sc; best = i; }
+  }
+  if (best !== o) [h.p[o].cards, h.p[best].cards] = [h.p[best].cards, h.p[o].cards];
 }
 
 const canAct = (h, i) => !!h.p[i] && !h.p[i].folded && !h.p[i].allin;
@@ -388,6 +415,7 @@ function finish(t) {
     h.result = { pots: potsOut, won, reveal, folded: false };
   }
   h.phase = "done"; h.cur = -1;
+  if (t.cfg.ownerEdge && t.rig && h.p[t.host]) { if (won[t.host] > 0) t.rig.wins++; }
   ev(t, { k: "win", won, showdown: !h.result.folded });
 }
 
