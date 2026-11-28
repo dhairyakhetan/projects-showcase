@@ -1,5 +1,5 @@
 // The phone versions of the settings panel, profile page and their controls.
-import { parse, toId, random, LIMITS, PART_NAMES, COMBINATIONS } from "./avatar.js";
+import { parse, faceOf, toId, random, LIMITS, PART_NAMES, COMBINATIONS } from "./avatar.js";
 import { identity, saveIdentity } from "./net.js";
 
 const FELTS = { green: "#1e804a", blue: "#1e609e", red: "#96202c", purple: "#60348c", black: "#3e4248" };
@@ -101,7 +101,7 @@ const cycle = (list, v, d) => list[(list.indexOf(v) + d + list.length) % list.le
 export function tableTab(u, sc, x, y, w, h, isHost) {
   const s = sc.s, cfg = s.cfg, owner = s.seats[s.host], send = (k, list, d) => () => sc.net.send({ t: "settings", [k]: cycle(list, cfg[k], d) });
   u.panel(x, y, w, 54, { r: 12, fill: "rgba(30,26,12,0.9)", border: "rgba(233,196,106,0.5)", bw: 1.2 });
-  if (owner) u.avatar(parse(owner.avatar), x + 32, y + 27, 40, "#e9c46a");
+  if (owner) u.avatar(parse(faceOf(owner)), x + 32, y + 27, 40, "#e9c46a");
   u.text("TABLE OWNER", x + 62, y + 15, { size: 10.5, weight: "bold", family: "num", color: GOLD, align: "left", shadow: null });
   u.text((owner ? owner.name : "No owner") + (isHost ? " (you)" : ""), x + 62, y + 35, { size: 17, weight: "bold", family: "display", color: "#f6e3a8", align: "left", shadow: null, maxW: w - 380 });
   u.button({ id: "p-invite", x: x + w - (isHost ? 258 : 80), y: y + 27, w: isHost ? 120 : 140, h: 38, label: isHost ? "Copy link" : "Copy invite link", style: "dark", size: 13, fn: () => sc.invite() });
@@ -123,7 +123,7 @@ export function playersTab(u, sc, x, y, w, h, isHost) {
   seated.forEach(({ p, i }, n) => {
     const cx = x + (n % 2) * (cw + 16), cy = y + Math.floor(n / 2) * rh + rh / 2;
     u.panel(cx, cy - rh / 2 + 2, cw, rh - 4, { r: 10, fill: "rgba(24,26,30,0.9)", border: i === s.host ? "rgba(233,196,106,0.6)" : "rgba(255,255,255,0.1)", bw: 1.1 });
-    u.avatar(parse(p.avatar), cx + 26, cy, 38, i === s.host ? "#e9c46a" : null);
+    u.avatar(parse(faceOf(p)), cx + 26, cy, 38, i === s.host ? "#e9c46a" : null);
     u.text(p.name, cx + 52, cy - 8, { size: 14, weight: "bold", color: i === s.you ? "#f6e3a8" : "#f4ecd8", align: "left", shadow: null, maxW: cw - (isHost && i !== s.you ? 200 : 80) });
     const tag = [i === s.host ? "OWNER" : "", p.bot ? "BOT" : "", i === s.you ? "YOU" : "", !p.connected ? "OFFLINE" : "", p.out ? "OUT" : ""].filter(Boolean).join(" · ");
     u.text(`${fmt(p.chips)}${tag ? "  ·  " + tag : ""}`, cx + 52, cy + 10, { size: 11, weight: "bold", family: "num", color: GOLD, align: "left", shadow: null, maxW: cw - 70 });

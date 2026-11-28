@@ -1,7 +1,7 @@
 // The table's settings panel: the owner's page and the table rules, who's
 // sitting where, and your own avatar and display options. Drawn over the table.
 import { panel, button, roundRect } from "/blackjack/js/core.js";
-import { drawAvatar, parse } from "./avatar.js";
+import { drawAvatar, parse, faceOf } from "./avatar.js";
 import { avatarTab, displayTab, segRow } from "./profile.js";
 import { isPhone, ui } from "./ui.js";
 import { compactPanel } from "./compact.js";
@@ -40,7 +40,7 @@ export class TablePanel {
   tableTab(ctx, x, y, w, isHost) {
     const sc = this.sc, a = sc.app, s = sc.s, owner = s.seats[s.host], cfg = s.cfg;
     panel(ctx, x, y, w, 100, { r: 16, fill: "rgba(30,26,12,0.9)", border: "rgba(233,196,106,0.5)", bw: 1.2 });
-    if (owner) drawAvatar(ctx, parse(owner.avatar), x + 56, y + 50, 70, "#e9c46a");
+    if (owner) drawAvatar(ctx, parse(faceOf(owner)), x + 56, y + 50, 70, "#e9c46a");
     a.text("TABLE OWNER", x + 110, y + 28, { size: 12, weight: "bold", family: "num", color: "#c9a85a", align: "left", shadow: null });
     a.text(owner ? owner.name + (isHost ? "  (you)" : "") : "No owner", x + 110, y + 56, { size: 26, weight: "bold", family: "display", color: "#f6e3a8", align: "left", shadow: null });
     a.text(`Table ${s.code} · started this game`, x + 110, y + 82, { size: 13, color: "#bfb494", align: "left", shadow: null });
@@ -62,7 +62,7 @@ export class TablePanel {
     seated.forEach(({ p, i }, n) => {
       const ry = y + 34 + n * 74;
       panel(ctx, x, ry - 31, w, 64, { r: 14, fill: "rgba(24,26,30,0.9)", border: i === s.host ? "rgba(233,196,106,0.6)" : "rgba(255,255,255,0.1)", bw: 1.2 });
-      drawAvatar(ctx, parse(p.avatar), x + 42, ry, 48, i === s.host ? "#e9c46a" : null);
+      drawAvatar(ctx, parse(faceOf(p)), x + 42, ry, 48, i === s.host ? "#e9c46a" : null);
       a.text(p.name, x + 82, ry - 9, { size: 18, weight: "bold", color: i === s.you ? "#f6e3a8" : "#f4ecd8", align: "left", shadow: null });
       const tag = [i === s.host ? "OWNER" : "", p.bot ? "BOT" : "", i === s.you ? "YOU" : "", !p.connected ? "OFFLINE" : "", p.out ? "SITTING OUT" : ""].filter(Boolean).join(" · ");
       a.text(tag || "PLAYER", x + 82, ry + 14, { size: 11.5, weight: "bold", family: "num", color: "#c9a85a", align: "left", shadow: null });

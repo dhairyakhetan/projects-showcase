@@ -3,7 +3,7 @@
 // sit at the bottom.
 import { roundRect, panel, button, ease } from "/blackjack/js/core.js";
 import { identity, saveIdentity } from "./net.js";
-import { drawAvatar, parse } from "./avatar.js";
+import { drawAvatar, parse, faceOf } from "./avatar.js";
 import { TablePanel } from "./panel.js";
 import { isPhone, ui } from "./ui.js";
 
@@ -394,7 +394,7 @@ export class TableScene {
     ctx.restore();
     const nameCol = me ? "#f6e3a8" : "#f4ecd8", tx = x + 26;
     ctx.save(); if (folded || p.out) ctx.globalAlpha = 0.55;
-    drawAvatar(ctx, parse(p.avatar), x - PLATE_W / 2 + 2, y, 58, i === s.host ? "#e9c46a" : won ? "#ffd25a" : "rgba(255,255,255,0.35)");
+    drawAvatar(ctx, parse(faceOf(p)), x - PLATE_W / 2 + 2, y, 58, i === s.host ? "#e9c46a" : won ? "#ffd25a" : "rgba(255,255,255,0.35)");
     ctx.restore();
     if (i === s.host) {
       const cx = x - PLATE_W / 2 + 2, cy = y - 38;

@@ -29,6 +29,14 @@ export function parse(v) {
   const n = Number(v);
   return fromId(Number.isInteger(n) && n >= 0 && n < COMBINATIONS ? n : 0);
 }
+/** A seat's face. If the server didn't send one (an out-of-date worker), bots still get the robot and people get a stable face from their name. */
+export function faceOf(p) {
+  if (p.avatar != null) return p.avatar;
+  if (p.bot) return "bot";
+  let h = 7;
+  for (const ch of String(p.name)) h = (h * 31 + ch.charCodeAt(0)) % COMBINATIONS;
+  return h;
+}
 export const random = () => Math.floor(Math.random() * COMBINATIONS);
 
 function shade(hex, amt) {
