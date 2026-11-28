@@ -1,7 +1,7 @@
 // Keeps the Blackjack page, code and artwork on the device, so the second visit
 // (and the home-screen app) starts from cache and works offline. It only ever
 // touches /blackjack.
-const CACHE = "bj-v3";
+const CACHE = "bj-v4";
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => {

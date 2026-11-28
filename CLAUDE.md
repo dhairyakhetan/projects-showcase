@@ -198,6 +198,25 @@ next.config.ts                only to switch on experimental.globalNotFound
     theirs). `LIMITS` there must match `AVATAR_LIMITS` in `engine.js`. **Bots wear the
     robot** (`"bot"`), which no ID can produce and the server refuses from players.
     Older saves holding the `1-3-2-…` string are converted on load.
+  - **Phones (landscape, full screen)**: a window under 520 px tall or 720 px wide
+    (`isPhone`, `ui.js`) gets its own layout, laid out in real CSS pixels so a 44 px
+    button is 44 px (the desktop table is 1600×900 design units and just scales down,
+    which made everything tiny). `TableScene.layout()` returns the geometry for both: on
+    a phone the seats are drawn through a scale transform (plate ≈150 px wide, text never
+    under 11 px), the bottom bar is Fold / Check-Call / Raise at 46 px, and **Raise opens a
+    sizing sheet** (presets, −/+, slider, confirm) instead of squeezing a slider into the
+    bar. The settings panel, profile page and lobby have phone versions in `compact.js`
+    (steppers instead of rows of pills). On touch phones the page header is hidden and
+    the canvas has its own leave / fullscreen / sound / settings / invite buttons; the first
+    Create/Join tap requests fullscreen and a landscape lock (`app.goFull`); portrait shows a
+    "Turn your phone sideways" cover; `manifest.webmanifest` makes it installable
+    fullscreen. `core.js` has one addition for this: `app.uiScale` overrides the modal and
+    toast size (blackjack never sets it). Test with Playwright `isMobile + hasTouch` at
+    844×390, 667×375, 740×360 and 932×430, and check desktop still looks the same.
+  - **Names are unique per table** (case and spacing ignored; bots' names are taken too).
+    Joining, sitting or renaming with a taken name gets `{t:"nametaken"}`; the table scene
+    asks for another name and retries, and cancelling leaves the table. The new name is
+    only saved on the device once the table has accepted it.
   - Identity is a random token in `localStorage["poker-id"]` (with the name); reloading
     or reconnecting gives the same seat back. The URL `/poker?table=ABCD` is the invite
     link. Test locally: `npx wrangler dev` (port 8787) in `cloudflare/poker/` and open

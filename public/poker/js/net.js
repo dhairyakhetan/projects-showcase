@@ -51,6 +51,7 @@ export class Net {
       if (m.t === "state") this.on.state?.(m);
       else if (m.t === "error") { this.on.error?.(m.msg, !!m.fatal); if (m.fatal) this.close(); }
       else if (m.t === "info") this.on.info?.(m.msg);
+      else if (m.t === "nametaken") { if (this.on.nametaken) this.on.nametaken(m.name); else this.nameTaken = m.name; }
       else if (m.t === "closed") { this.on.closed?.(); this.close(); }
       else if (m.t === "kicked") { this.on.kicked?.(); this.close(); }
     };

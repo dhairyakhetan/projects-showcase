@@ -66,7 +66,9 @@ export class Table extends DurableObject {
     switch (m.t) {
       case "sit": {
         if (seat >= 0) { changed = false; break; }
-        const i = E.addPlayer(t, { id: att.token.slice(0, 6), token: att.token, name: this.uniqueName(clean(m.name) || "Player"), avatar: m.avatar });
+        const nm = clean(m.name) || "Player";
+        if (E.nameTaken(t, nm)) { this.send(ws, { t: "nametaken", name: nm }); changed = false; break; }
+        const i = E.addPlayer(t, { id: att.token.slice(0, 6), token: att.token, name: nm, avatar: m.avatar });
         if (i < 0) { this.send(ws, { t: "error", msg: "The table is full" }); changed = false; }
         break;
       }
@@ -93,7 +95,8 @@ export class Table extends DurableObject {
       case "rename": {
         const s = t.seats[seat], n = clean(m.name);
         if (!s || !n || n === s.name) { changed = false; break; }
-        s.name = this.uniqueName(n);
+        if (E.nameTaken(t, n, seat)) { this.send(ws, { t: "nametaken", name: n }); changed = false; break; }
+        s.name = n;
         break;
       }
       case "owner": {
@@ -129,12 +132,6 @@ export class Table extends DurableObject {
     if (changed) await this.commit();
   }
 
-  uniqueName(name) {
-    const taken = new Set(this.t.seats.filter(Boolean).map((s) => s.name));
-    if (!taken.has(name)) return name;
-    for (let n = 2; ; n++) { const c = `${name.slice(0, 11)} ${n}`; if (!taken.has(c)) return c; }
-  }
-
   async hello(ws, att, m) {
     const token = String(m.token || "");
     if (!/^[\w-]{16,64}$/.test(token)) return this.send(ws, { t: "error", fatal: true, msg: "Bad session" });
@@ -144,11 +141,16 @@ export class Table extends DurableObject {
       this.t = E.newTable(att.room, String(m.stake || "low"));
     } else if (m.create && this.seatOf(token) < 0) return this.send(ws, { t: "error", fatal: true, msg: "That code is taken, try again" });
     this.t.evs = [];
+    let taken = null;
     if (this.seatOf(token) < 0 && m.join !== false) {
-      if (E.addPlayer(this.t, { id: token.slice(0, 6), token, name: this.uniqueName(clean(m.name) || "Player"), avatar: m.avatar }) < 0)
+      const nm = clean(m.name) || "Player";
+      if (E.nameTaken(this.t, nm)) taken = nm;
+      else if (E.addPlayer(this.t, { id: token.slice(0, 6), token, name: nm, avatar: m.avatar }) < 0)
         this.send(ws, { t: "info", msg: "The table is full, you're watching" });
     }
     await this.commit();
+    // sent after the state so the client already has its table open to ask on
+    if (taken) this.send(ws, { t: "nametaken", name: taken });
   }
 
   async webSocketClose(ws) { try { ws.close(); } catch { /* already closed */ } await this.refresh(); }

@@ -3,6 +3,8 @@ import { button, panel } from "/blackjack/js/core.js";
 import { identity, saveIdentity } from "./net.js";
 import { drawAvatar, parse } from "./avatar.js";
 import { avatarTab, displayTab } from "./profile.js";
+import { isPhone, ui } from "./ui.js";
+import { avatarTab as cAvatar, displayTab as cDisplay } from "./compact.js";
 
 const STAKES = [
   ["low", "10 / 20", "2,000 chips each"],
@@ -25,6 +27,7 @@ export class LobbyScene {
   }
   async create(bots) {
     if (this.busy) return;
+    this.app.goFull();
     this.busy = true;
     try {
       const stake = await this.pickStake(bots ? "Practice against bots" : "Create a table");
@@ -33,6 +36,7 @@ export class LobbyScene {
   }
   async join() {
     if (this.busy) return;
+    this.app.goFull();
     this.busy = true;
     try {
       const code = await this.app.ask({ label: "Table code, four letters like MOKA. Read it off your friend's screen.", max: 4, upper: true });
@@ -64,7 +68,21 @@ export class LobbyScene {
     return false;
   }
 
+  drawCompact(ctx) {
+    const a = this.app, u = ui(a), items = this.items(), nm = identity().name;
+    a.assets.background(ctx, a, "bg");
+    const lx = u.W * 0.27, rx = Math.max(u.W * 0.7, u.W - 150);
+    u.text("Texas Hold'em", lx, u.H * 0.3, { size: Math.min(40, u.W * 0.055), family: "display", weight: "bold", color: "#f2d07a", shadowOff: 3, maxW: u.W * 0.46 });
+    u.text("PLAY WITH FRIENDS · UP TO SIX", lx, u.H * 0.3 + 34, { size: 11, weight: "bold", family: "num", color: "#c9a85a", shadow: null });
+    const cy = u.H * 0.58;
+    u.avatar(parse(identity().avatar), lx - 108, cy + 18, 46, "rgba(233,196,106,0.9)");
+    u.button({ id: "lob-name", x: lx + 28, y: cy + 18, w: 206, h: 40, label: nm ? `Playing as ${nm}` : "Choose your name", style: "ghost", size: 13, fn: () => a.goto("profile") });
+    const bh = 46, gap = 10, total = items.length * bh + (items.length - 1) * gap, top = (u.H - total) / 2, bw = Math.min(250, u.W * 0.38);
+    items.forEach((it, i) => u.button({ id: "lob" + i, x: rx, y: top + bh / 2 + i * (bh + gap), w: bw, h: bh, label: it.label, icon: it.icon, style: it.style, size: i === 0 ? 17 : 15, iconSize: 18, fn: it.fn }));
+  }
+
   draw(ctx) {
+    if (isPhone(this.app)) return this.drawCompact(ctx);
     const a = this.app, [vx0, , vx1, vy1] = a.view, k = a.touch ? 1.3 : 1;
     a.assets.background(ctx, a, "bg");
     const lx = 470, bob = (i) => Math.sin(this.t * 1.6 + i * 1.3) * 7;
@@ -107,7 +125,20 @@ export class ProfileScene {
     const n = await this.app.ask({ label: "Your name at the table", value: id.name });
     if (n) { id.name = n.replace(/[<>]/g, "").slice(0, 14); saveIdentity(id); this.app.invalidate(); }
   }
+  drawCompact(ctx) {
+    const a = this.app, u = ui(a), [vx0, vy0, vx1, vy1] = a.view;
+    a.assets.background(ctx, a, "bg");
+    ctx.fillStyle = "rgba(0,0,0,0.55)"; ctx.fillRect(vx0, vy0, vx1 - vx0, vy1 - vy0);
+    u.button({ id: "back", x: 56, y: 28, w: 100, h: 40, label: "Back", icon: "back", style: "ghost", size: 14, iconSize: 16, fn: () => a.goto("lobby") });
+    u.text("Your profile", u.W / 2, 28, { size: 22, weight: "bold", family: "display", color: "#f2d07a" });
+    [["avatar", "Avatar"], ["display", "Display"]].forEach(([id, label], i) => u.button({ id: "pt-" + id, x: u.W - 170 + i * 88, y: 28, w: 82, h: 40, label, style: this.tab === id ? "gold" : "dark", size: 13, fn: () => { this.tab = id; a.invalidate(); } }));
+    const x = 20, y = 62, w = u.W - 40, h = u.H - y - 8;
+    u.panel(8, y - 6, u.W - 16, h + 12, { r: 14, fill: "rgba(14,16,19,0.95)", border: "rgba(233,196,106,0.6)", shadow: true });
+    if (this.tab === "avatar") cAvatar(u, x + 4, y + 6, w - 8, h - 8);
+    else cDisplay(u, x + 4, y + 8, w - 8, h - 8, this);
+  }
   draw(ctx) {
+    if (isPhone(this.app)) return this.drawCompact(ctx);
     const a = this.app, [vx0, vy0, vx1, vy1] = a.view;
     a.assets.background(ctx, a, "bg");
     ctx.fillStyle = "rgba(0,0,0,0.4)"; ctx.fillRect(vx0, vy0, vx1 - vx0, vy1 - vy0);

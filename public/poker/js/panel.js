@@ -3,6 +3,8 @@
 import { panel, button, roundRect } from "/blackjack/js/core.js";
 import { drawAvatar, parse } from "./avatar.js";
 import { avatarTab, displayTab, segRow } from "./profile.js";
+import { isPhone, ui } from "./ui.js";
+import { compactPanel } from "./compact.js";
 
 const TABS = [["table", "Table"], ["players", "Players"], ["avatar", "Avatar"], ["display", "Display"]];
 const fmt = (n) => "$" + Math.round(n).toLocaleString("en-US");
@@ -15,6 +17,7 @@ export class TablePanel {
   draw(ctx) {
     const sc = this.sc, a = sc.app, s = sc.s, [vx0, vy0, vx1, vy1] = a.view;
     const isHost = s.you >= 0 && s.you === s.host;
+    if (isPhone(a)) return compactPanel(ui(a), sc, this);
     ctx.fillStyle = "rgba(0,0,0,0.62)"; ctx.fillRect(vx0 - 10, vy0 - 10, vx1 - vx0 + 20, vy1 - vy0 + 20);
     a.hit({ id: "pbg", x: 800, y: 450, w: 8000, h: 6000, press: () => {}, fn: () => this.close() });
     const px = 220, py = Math.max(vy0 + 20, 80), pw = 1160, ph = Math.min(740, vy1 - py - 20);

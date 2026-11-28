@@ -243,4 +243,14 @@ for (const players of [2, 3, 4, 5, 6]) {
   t.cfg.rebuys = true; eq(E.rebuy(t, 0), true);
 }
 
+{
+  const t = table(["Dhairya", "Ada"]);
+  eq(E.nameTaken(t, "dhairya"), true, "case doesn't matter");
+  eq(E.nameTaken(t, "  DHAIRYA "), true, "nor do spaces");
+  eq(E.nameTaken(t, "Dhairya", 0), false, "you may keep your own name");
+  eq(E.nameTaken(t, "Dhairya2"), false);
+  E.addPlayer(t, { id: "b", name: "Bot Cleo", bot: true });
+  eq(E.nameTaken(t, "bot cleo"), true, "players can't pose as a bot");
+}
+
 console.log(`${n} poker engine assertions passed`);

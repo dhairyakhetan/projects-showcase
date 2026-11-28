@@ -1,0 +1,154 @@
+// The phone versions of the settings panel, profile page and their controls.
+import { parse, toId, random, LIMITS, PART_NAMES, COMBINATIONS } from "./avatar.js";
+import { identity, saveIdentity } from "./net.js";
+
+const FELTS = { green: "#1e804a", blue: "#1e609e", red: "#96202c", purple: "#60348c", black: "#3e4248" };
+const BACKS = { red: "#a81a22", blue: "#2048a0", black: "#2c2c34", green: "#166e40", purple: "#683096" };
+const fmt = (n) => "$" + Math.round(n).toLocaleString("en-US");
+const GOLD = "#c9a85a", INK = "#f0e8d4";
+
+const label = (u, str, x, y) => u.text(str, x, y, { size: 11.5, weight: "bold", family: "num", color: GOLD, align: "left", shadow: null });
+
+/** ‹ value › : one tidy control that fits any width. */
+export function stepper(u, { id, name, text, x, y, w, prev, next, enabled = true }) {
+  label(u, name.toUpperCase(), x, y);
+  u.button({ id: id + "-", x: x + 20, y: y + 26, w: 40, h: 36, label: "‹", style: "dark", size: 22, enabled, fn: prev });
+  u.text(text, x + w / 2, y + 27, { size: 15, weight: "bold", color: enabled ? "#f6ecd2" : "#a99f88", shadow: null, maxW: w - 100 });
+  u.button({ id: id + "+", x: x + w - 20, y: y + 26, w: 40, h: 36, label: "›", style: "dark", size: 22, enabled, fn: next });
+}
+
+export function seg(u, { id, name, opts, val, set, x, y, w, enabled = true }) {
+  const app = u.app;
+  label(u, name.toUpperCase(), x, y);
+  const gap = 6, pw = (w - gap * (opts.length - 1)) / opts.length;
+  opts.forEach(([v, text], i) => {
+    const cx = x + pw / 2 + i * (pw + gap), on = v === val, id_ = `${id}:${i}`;
+    u.rrect(x + i * (pw + gap), y + 8, pw, 36, 18);
+    const c = app.ctx;
+    if (on) { const g = c.createLinearGradient(0, u.Y(y + 8), 0, u.Y(y + 44)); g.addColorStop(0, "#fad670"); g.addColorStop(1, "#cd9428"); c.fillStyle = g; }
+    else c.fillStyle = "rgba(30,32,38,0.95)";
+    c.globalAlpha = enabled ? 1 : on ? 0.8 : 0.4; c.fill(); c.strokeStyle = on ? "#7a520e" : "rgba(255,255,255,0.16)"; c.lineWidth = 1.3; c.stroke(); c.globalAlpha = 1;
+    u.text(text, cx, y + 27, { size: 13, weight: "bold", color: on ? "#281a04" : "#e6dec8", shadow: null, maxW: pw - 6 });
+    u.hit({ id: id_, x: cx, y: y + 26, w: pw, h: 40, enabled, fn: () => { set(v); app.sound.play("click", 0.6); app.invalidate(); } });
+  });
+}
+
+export function swatches(u, { id, name, colors, val, set, x, y, w }) {
+  const app = u.app, keys = Object.keys(colors);
+  label(u, name.toUpperCase(), x, y);
+  const step = Math.min(56, w / keys.length);
+  keys.forEach((k, i) => {
+    const cx = x + step / 2 + i * step, cy = y + 28, on = k === val, id_ = `${id}:${k}`;
+    u.circle(cx, cy, 17); app.ctx.fillStyle = colors[k]; app.ctx.fill();
+    app.ctx.strokeStyle = on ? "#fff" : "rgba(0,0,0,0.5)"; app.ctx.lineWidth = (on ? 3.5 : 2) * u.f; app.ctx.stroke();
+    u.hit({ id: id_, x: cx, y: cy, w: 44, h: 44, fn: () => { set(k); app.sound.play("click", 0.6); app.invalidate(); } });
+  });
+}
+
+export function slider(u, { id, name, val, set, x, y, w }) {
+  const app = u.app, ctx = app.ctx;
+  label(u, name.toUpperCase(), x, y);
+  const sy = y + 27, sx0 = x + 14, sw = w - 28;
+  u.rrect(sx0, sy - 4, sw, 8, 4); ctx.fillStyle = "rgba(0,0,0,0.55)"; ctx.fill();
+  u.rrect(sx0, sy - 4, Math.max(8, sw * val), 8, 4); ctx.fillStyle = "#e9a233"; ctx.fill();
+  u.circle(sx0 + sw * val, sy, 14); ctx.fillStyle = "#fad670"; ctx.fill(); ctx.strokeStyle = "#7a520e"; ctx.lineWidth = 2 * u.f; ctx.stroke();
+  const at = (dx) => set(Math.max(0, Math.min(1, (u.px(dx) - sx0) / sw)));
+  u.hit({ id, x: sx0 + sw / 2, y: sy, w: sw + 40, h: 46, press: at, drag: at, fn: () => {} });
+}
+
+// ------------------------------------------------------------------ tabs
+export function avatarTab(u, x, y, w, h, onChange) {
+  const app = u.app, id = identity(), av = parse(id.avatar);
+  const setId = (n) => { id.avatar = n; saveIdentity(id); onChange?.(n); app.invalidate(); };
+  const lw = 168, cx = x + lw / 2;
+  const size = Math.min(104, h - 150);
+  u.avatar(av, cx, y + size / 2 + 4, size, "rgba(233,196,106,0.9)");
+  const by = y + size + 22;
+  u.text(`Face #${id.avatar.toLocaleString("en-US")}`, cx, by, { size: 14, weight: "bold", family: "num", color: "#f6e3a8", shadow: null });
+  u.button({ id: "av-shuffle", x: cx, y: by + 30, w: 150, h: 40, label: "Surprise me", icon: "undo", style: "gold", size: 14, iconSize: 16, fn: () => { app.sound.play("pop", 0.6); setId(random()); } });
+  u.button({ id: "av-id", x: cx, y: by + 76, w: 150, h: 38, label: "Enter an ID", style: "ghost", size: 13, fn: async () => {
+    const v = await app.ask({ label: `Type a face ID, 0 to ${(COMBINATIONS - 1).toLocaleString("en-US")}. Friends can share theirs.`, value: String(id.avatar), max: 10 });
+    if (v === null) return;
+    const n = Number(String(v).replace(/[,\s#]/g, ""));
+    if (Number.isInteger(n) && n >= 0 && n < COMBINATIONS) setId(n); else app.toast("That ID doesn't match a face", "bad");
+  } });
+  const gx = x + lw + 16, gw = w - lw - 16, cw = gw / 3, rh = Math.min(72, (h - 4) / 3);
+  PART_NAMES.forEach((name, i) => {
+    const col = i % 3, row = Math.floor(i / 3);
+    stepper(u, { id: `av${i}`, name, text: `${av[i] + 1} / ${LIMITS[i]}`, x: gx + col * cw, y: y + 6 + row * rh, w: cw - 10,
+      prev: () => { const a = [...av]; a[i] = (a[i] + LIMITS[i] - 1) % LIMITS[i]; setId(toId(a)); app.sound.play("click", 0.5); },
+      next: () => { const a = [...av]; a[i] = (a[i] + 1) % LIMITS[i]; setId(toId(a)); app.sound.play("click", 0.5); } });
+  });
+}
+
+export function displayTab(u, x, y, w, h, host) {
+  const app = u.app, st = app.store, s = st.settings, id = identity(), cw = (w - 20) / 2, rh = 66;
+  const c1 = x, c2 = x + cw + 20;
+  label(u, "YOUR NAME", c1, y);
+  u.button({ id: "d-name", x: c1 + cw / 2, y: y + 28, w: cw, h: 40, label: id.name || "Choose a name", icon: "gear", style: "ghost", size: 14, iconSize: 16, fn: () => host.rename() });
+  swatches(u, { id: "d-felt", name: "Table felt", colors: FELTS, val: s.felt, x: c1, y: y + rh, w: cw, set: (k) => { s.felt = k; app.ensureFelt?.(k); st.save(); } });
+  swatches(u, { id: "d-back", name: "Card back", colors: BACKS, val: s.card_back, x: c1, y: y + rh * 2, w: cw, set: (k) => { s.card_back = k; st.save(); } });
+  seg(u, { id: "d-4c", name: "Four-colour deck", opts: [[false, "Off"], [true, "On"]], val: !!s.four_color, x: c2, y, w: cw, set: (v) => { s.four_color = v; st.save(); } });
+  seg(u, { id: "d-snd", name: "Sound", opts: [[false, "On"], [true, "Off"]], val: !!s.muted, x: c2, y: y + rh, w: cw, set: (v) => { s.muted = v; st.save(); } });
+  slider(u, { id: "d-vol", name: "Volume", val: s.volume, x: c2, y: y + rh * 2, w: cw, set: (v) => { s.volume = Math.round(v * 20) / 20; st.save(); app.invalidate(); } });
+  seg(u, { id: "d-anim", name: "Animation speed", opts: [["relaxed", "Relaxed"], ["normal", "Normal"], ["fast", "Fast"], ["turbo", "Turbo"]], val: s.anim_speed, x: c1, y: y + rh * 3, w, set: (v) => { s.anim_speed = v; st.save(); } });
+  void h;
+}
+
+const SB = [5, 10, 25, 50, 100, 500], STACKS = [1000, 2000, 5000, 10000, 20000, 100000], TIMERS = [15, 30, 60, 90];
+const cycle = (list, v, d) => list[(list.indexOf(v) + d + list.length) % list.length];
+
+export function tableTab(u, sc, x, y, w, h, isHost) {
+  const s = sc.s, cfg = s.cfg, owner = s.seats[s.host], send = (k, list, d) => () => sc.net.send({ t: "settings", [k]: cycle(list, cfg[k], d) });
+  u.panel(x, y, w, 54, { r: 12, fill: "rgba(30,26,12,0.9)", border: "rgba(233,196,106,0.5)", bw: 1.2 });
+  if (owner) u.avatar(parse(owner.avatar), x + 32, y + 27, 40, "#e9c46a");
+  u.text("TABLE OWNER", x + 62, y + 15, { size: 10.5, weight: "bold", family: "num", color: GOLD, align: "left", shadow: null });
+  u.text((owner ? owner.name : "No owner") + (isHost ? " (you)" : ""), x + 62, y + 35, { size: 17, weight: "bold", family: "display", color: "#f6e3a8", align: "left", shadow: null, maxW: w - 380 });
+  u.button({ id: "p-invite", x: x + w - (isHost ? 258 : 80), y: y + 27, w: isHost ? 120 : 140, h: 38, label: isHost ? "Copy link" : "Copy invite link", style: "dark", size: 13, fn: () => sc.invite() });
+  if (isHost) u.button({ id: "p-close", x: x + w - 66, y: y + 27, w: 112, h: 38, label: "Close table", style: "red", size: 13, fn: () => sc.closeTable() });
+  const cw = (w - 20) / 2, rh = Math.min(66, (h - 72) / 3), y0 = y + 66, c = [x, x + cw + 20];
+  const cell = (i) => ({ x: c[i % 2], y: y0 + Math.floor(i / 2) * rh, w: cw });
+  stepper(u, { id: "c-sb", name: "Blinds", text: `${cfg.sb} / ${cfg.bb}`, ...cell(0), enabled: isHost, prev: send("sb", SB, -1), next: send("sb", SB, 1) });
+  stepper(u, { id: "c-st", name: "Starting chips", text: cfg.stack.toLocaleString("en-US"), ...cell(1), enabled: isHost, prev: send("stack", STACKS, -1), next: send("stack", STACKS, 1) });
+  stepper(u, { id: "c-ts", name: "Turn timer", text: cfg.turnSecs + " seconds", ...cell(2), enabled: isHost, prev: send("turnSecs", TIMERS, -1), next: send("turnSecs", TIMERS, 1) });
+  stepper(u, { id: "c-bs", name: "Bot speed", text: cfg.botSpeed, ...cell(3), enabled: isHost, prev: send("botSpeed", ["fast", "normal", "slow"], -1), next: send("botSpeed", ["fast", "normal", "slow"], 1) });
+  stepper(u, { id: "c-by", name: "Bot style", text: cfg.botStyle, ...cell(4), enabled: isHost, prev: send("botStyle", ["careful", "balanced", "wild"], -1), next: send("botStyle", ["careful", "balanced", "wild"], 1) });
+  stepper(u, { id: "c-rb", name: "Rebuys", text: cfg.rebuys ? "Allowed" : "Off", ...cell(5), enabled: isHost, prev: send("rebuys", [true, false], 1), next: send("rebuys", [true, false], 1) });
+  if (!isHost) u.text(`Only ${owner?.name || "the owner"} can change these.`, x, y + h - 4, { size: 12, color: "#a99f88", align: "left", shadow: null });
+}
+
+export function playersTab(u, sc, x, y, w, h, isHost) {
+  const s = sc.s, app = u.app, cw = (w - 16) / 2, rows = 3;
+  const seated = s.seats.map((p, i) => (p ? { p, i } : null)).filter(Boolean), rh = Math.min(58, (h - 50) / rows);
+  seated.forEach(({ p, i }, n) => {
+    const cx = x + (n % 2) * (cw + 16), cy = y + Math.floor(n / 2) * rh + rh / 2;
+    u.panel(cx, cy - rh / 2 + 2, cw, rh - 4, { r: 10, fill: "rgba(24,26,30,0.9)", border: i === s.host ? "rgba(233,196,106,0.6)" : "rgba(255,255,255,0.1)", bw: 1.1 });
+    u.avatar(parse(p.avatar), cx + 26, cy, 38, i === s.host ? "#e9c46a" : null);
+    u.text(p.name, cx + 52, cy - 8, { size: 14, weight: "bold", color: i === s.you ? "#f6e3a8" : "#f4ecd8", align: "left", shadow: null, maxW: cw - (isHost && i !== s.you ? 200 : 80) });
+    const tag = [i === s.host ? "OWNER" : "", p.bot ? "BOT" : "", i === s.you ? "YOU" : "", !p.connected ? "OFFLINE" : "", p.out ? "OUT" : ""].filter(Boolean).join(" · ");
+    u.text(`${fmt(p.chips)}${tag ? "  ·  " + tag : ""}`, cx + 52, cy + 10, { size: 11, weight: "bold", family: "num", color: GOLD, align: "left", shadow: null, maxW: cw - 70 });
+    if (isHost && i !== s.you) {
+      if (!p.bot) u.button({ id: "own" + i, x: cx + cw - 112, y: cy, w: 78, h: 36, label: "Owner", style: "dark", size: 12, fn: () => sc.makeOwner(i, p.name) });
+      u.button({ id: "rm" + i, x: cx + cw - 34, y: cy, w: 56, h: 36, label: "Kick", style: "red", size: 12, fn: () => sc.net.send({ t: "kick", seat: i }) });
+    }
+  });
+  if (isHost) u.button({ id: "p-addbot", x: x + 80, y: y + 3 * rh + 22, w: 150, h: 38, label: "Add a bot", icon: "hint", style: "dark", size: 13, iconSize: 15, enabled: s.seats.some((p) => !p), fn: () => sc.net.send({ t: "bot" }) });
+  void app;
+}
+
+/** The whole settings sheet for a phone: edge to edge, tabs on top. */
+export function compactPanel(u, sc, panelObj) {
+  const app = u.app, s = sc.s, [vx0, vy0, vx1, vy1] = app.view, isHost = s.you >= 0 && s.you === s.host;
+  app.ctx.fillStyle = "rgba(0,0,0,0.7)"; app.ctx.fillRect(vx0 - 10, vy0 - 10, vx1 - vx0 + 20, vy1 - vy0 + 20);
+  app.hit({ id: "pbg", x: 800, y: 450, w: 8000, h: 6000, press: () => {}, fn: () => {} });
+  const m = 6, w = u.W - m * 2, h = u.H - m * 2;
+  u.panel(m, m, w, h, { r: 14, fill: "rgba(14,16,19,0.98)", border: "rgba(233,196,106,0.7)", shadow: true });
+  const tabs = [["table", "Table"], ["players", "Players"], ["avatar", "Avatar"], ["display", "Display"]], tw = Math.min(104, (w - 150) / 4);
+  tabs.forEach(([id, name], i) => u.button({ id: "tab-" + id, x: m + 10 + tw / 2 + i * (tw + 6), y: m + 28, w: tw, h: 40, label: name, style: panelObj.tab === id ? "gold" : "dark", size: 13.5, fn: () => { panelObj.tab = id; app.invalidate(); } }));
+  u.button({ id: "pclose", x: m + w - 52, y: m + 28, w: 84, h: 40, label: "Close", style: "ghost", size: 13.5, fn: () => panelObj.close() });
+  const x = m + 16, y = m + 62, cw = w - 32, ch = h - 70;
+  if (panelObj.tab === "table") tableTab(u, sc, x, y, cw, ch, isHost);
+  else if (panelObj.tab === "players") playersTab(u, sc, x, y, cw, ch, isHost);
+  else if (panelObj.tab === "avatar") avatarTab(u, x, y, cw, ch, (v) => sc.net.send({ t: "avatar", v }));
+  else displayTab(u, x, y, cw, ch, { rename: () => sc.rename() });
+}

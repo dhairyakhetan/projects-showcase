@@ -287,7 +287,7 @@ export class App {
     const { ctx } = this, [vx0, vy0] = this.view;
     let y = vy0 + 70;
     for (const t of this.toasts) {
-      const kk = this.touch ? 1.35 : 1, size = 17 * kk;
+      const kk = this.uiScale ?? (this.touch ? 1.35 : 1), size = 17 * kk;
       const col = { info: "#e9c46a", good: "#6ed282", bad: "#f06e64", gold: "#ffd25a" }[t.kind] || "#e9c46a";
       const w = this.measure(t.text, { size, weight: "bold" }) + 56 * kk, h = 46 * kk;
       const a = Math.min(1, t.t / 0.25, (t.dur + 0.6 - t.t) / 0.4);
@@ -306,7 +306,7 @@ export class App {
 
   _drawModal() {
     const m = this.modal, { ctx } = this, [vx0, vy0, vx1, vy1] = this.view;
-    const k = this.touch ? 1.35 : 1;
+    const k = this.uiScale ?? (this.touch ? 1.35 : 1);   // poker sets uiScale on phones so modals stay readable
     const a = Math.min(1, (performance.now() - m.t0) / 140);
     ctx.save();
     ctx.globalAlpha = a;

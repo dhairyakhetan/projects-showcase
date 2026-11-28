@@ -129,6 +129,12 @@ export function newTable(code, stake = "low") {
 const say = (t, text) => { t.log.push(text); if (t.log.length > 40) t.log.shift(); };
 const ev = (t, e) => { (t.evs ||= []).push(e); };
 
+/** Names are unique per table, ignoring case and spacing. `except` is a seat that may keep its own name. */
+export function nameTaken(t, name, except = -1) {
+  const key = (n) => String(n).trim().toLowerCase().replace(/\s+/g, " ");
+  return t.seats.some((s, i) => s && !s.gone && i !== except && key(s.name) === key(name));
+}
+
 /** Host-only changes, checked against the allowed choices. Takes effect from the next hand. */
 export function setCfg(t, patch) {
   let changed = false;

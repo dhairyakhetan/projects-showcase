@@ -7,6 +7,7 @@ import { Store } from "./store.js";
 import { Net, identity, saveIdentity, newCode } from "./net.js";
 import { LobbyScene, ProfileScene } from "./lobby.js";
 import { TableScene } from "./table.js";
+import { isPhone } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
 const stage = $("stage"), canvas = $("game");
@@ -28,6 +29,12 @@ app.ensureFelt = async (k) => {
   const n = `felt_${k}`;
   if (assets.img[n]) return;
   try { assets.img[n] = await createImageBitmap(await (await fetch(`/poker/img/${n}.jpg`)).blob()); app.invalidate(); } catch { /* keeps the old felt */ }
+};
+/** A phone plays best full screen and sideways; this has to run inside a tap. */
+app.goFull = () => {
+  if (!app.touch || !isPhone(app) || document.fullscreenElement) return;
+  app.toggleFullscreen(true);
+  try { screen.orientation?.lock?.("landscape")?.catch(() => {}); } catch { /* not supported */ }
 };
 app.quit = () => { store.save(); location.href = "/home"; };
 
@@ -85,7 +92,12 @@ app.openTable = async ({ code, create = false, stake = "low", bots = 0 }) => {
 app.leaveTable = () => { history.replaceState(null, "", "/poker"); app.goto("lobby"); };
 
 // ------------------------------------------------------------------ size
-const fit = () => app.resize(Math.max(1, stage.clientWidth), Math.max(1, stage.clientHeight));
+const fit = () => {
+  app.resize(Math.max(1, stage.clientWidth), Math.max(1, stage.clientHeight));
+  // on a phone the table is drawn small, so modals and toasts are sized from real pixels instead (~16 px text)
+  const q = (app.S * stage.clientWidth) / app.W;
+  app.uiScale = isPhone(app) ? 16 / (17 * q) : undefined;
+};
 new ResizeObserver(fit).observe(stage);
 document.addEventListener("fullscreenchange", fit);
 fit();
