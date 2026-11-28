@@ -15,8 +15,15 @@ export function identity() {
 }
 export function saveIdentity(id) { try { localStorage.setItem("poker-id", JSON.stringify(id)); } catch { /* blocked */ } }
 
-const LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ";
-export const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(4)), (x) => LETTERS[x % LETTERS.length]).join("");
+// Consonant-vowel-consonant-vowel (MOKA, TIVE): easy to say over a call, still four letters for the server.
+const C = "BDFGKLMNPRSTVZ", V = "AEIOU", BAD = new Set(["PUTA", "PUTO", "SUKA", "NIGA", "FAGO", "KIKE"]);
+export function newCode() {
+  for (;;) {
+    const b = crypto.getRandomValues(new Uint8Array(4));
+    const code = C[b[0] % C.length] + V[b[1] % V.length] + C[b[2] % C.length] + V[b[3] % V.length];
+    if (!BAD.has(code)) return code;
+  }
+}
 
 export class Net {
   constructor(room, hello) {

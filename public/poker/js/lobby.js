@@ -33,7 +33,7 @@ export class LobbyScene {
     if (this.busy) return;
     this.busy = true;
     try {
-      const code = await this.app.ask({ label: "Table code, four letters. Your friend can find it at the top of their screen.", max: 4, upper: true });
+      const code = await this.app.ask({ label: "Table code, four letters like MOKA. Read it off your friend's screen.", max: 4, upper: true });
       if (code && /^[a-z]{4}$/i.test(code)) await this.app.openTable({ code });
       else if (code) this.app.toast("A table code is four letters", "bad");
     } finally { this.busy = false; }
