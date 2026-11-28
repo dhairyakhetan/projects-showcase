@@ -1,0 +1,191 @@
+// Poker tables. One Durable Object per table code holds the game and every
+// player's socket; the engine decides, the clients only ask. Deployed with
+// `npx wrangler deploy` from this folder (see CLAUDE.md).
+import { DurableObject } from "cloudflare:workers";
+import * as E from "./engine.js";
+
+const ORIGINS = ["https://dhairyakhetan.vercel.app"];
+const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+const MAX_SOCKETS = 24;
+const OFFLINE_TURN_MS = 8000;
+const IDLE_GC_MS = 30 * 60 * 1000;
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url);
+    if (url.pathname !== "/ws") return new Response("poker table server\n", { headers: { "content-type": "text/plain" } });
+    const origin = req.headers.get("Origin") || "";
+    if (!ORIGINS.includes(origin) && !LOCAL.test(origin)) return new Response("forbidden", { status: 403 });
+    if (req.headers.get("Upgrade") !== "websocket") return new Response("expected a websocket", { status: 426 });
+    const room = (url.searchParams.get("room") || "").toUpperCase();
+    if (!/^[A-Z]{4}$/.test(room)) return new Response("bad table code", { status: 400 });
+    return env.TABLE.get(env.TABLE.idFromName(room)).fetch(req);
+  },
+};
+
+const clean = (s) => String(s ?? "").replace(/[\u0000-\u001f\u007f<>]/g, "").trim().slice(0, 14);
+
+export class Table extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.t = null;
+    ctx.blockConcurrencyWhile(async () => { this.t = (await ctx.storage.get("t")) ?? null; });
+  }
+
+  async fetch(req) {
+    const room = new URL(req.url).searchParams.get("room").toUpperCase();
+    const pair = new WebSocketPair(), [client, server] = Object.values(pair);
+    if (this.open().length >= MAX_SOCKETS) return new Response("table is full", { status: 503 });
+    this.ctx.acceptWebSocket(server);
+    server.serializeAttachment({ room, token: null, n: 0, at: 0 });
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  open() { return this.ctx.getWebSockets().filter((w) => w.readyState === 1); }
+  seatOf(token) { return token && this.t ? this.t.seats.findIndex((s) => s && !s.gone && s.token === token) : -1; }
+  online() { return this.open().map((w) => this.seatOf(w.deserializeAttachment()?.token)).filter((i) => i >= 0); }
+  send(ws, o) { try { ws.send(JSON.stringify(o)); } catch { /* socket already gone */ } }
+
+  async webSocketMessage(ws, raw) {
+    if (typeof raw !== "string" || raw.length > 1500) return;
+    const att = ws.deserializeAttachment() || {}, now = Date.now();
+    // 30 messages per 3 seconds is far more than a person can click
+    if (now - att.at > 3000) { att.at = now; att.n = 0; }
+    if (++att.n > 30) { ws.serializeAttachment(att); return; }
+    ws.serializeAttachment(att);
+    let m;
+    try { m = JSON.parse(raw); } catch { return; }
+    if (!m || typeof m.t !== "string") return;
+    if (m.t === "ping") return this.send(ws, { t: "pong" });
+
+    if (m.t === "hello") return this.hello(ws, att, m);
+    if (!att.token || !this.t) return;
+    const t = this.t, seat = this.seatOf(att.token), isHost = seat >= 0 && seat === t.host;
+    t.evs = [];
+    let changed = true;
+    switch (m.t) {
+      case "sit": {
+        if (seat >= 0) { changed = false; break; }
+        const i = E.addPlayer(t, { id: att.token.slice(0, 6), token: att.token, name: this.uniqueName(clean(m.name) || "Player") });
+        if (i < 0) { this.send(ws, { t: "error", msg: "The table is full" }); changed = false; }
+        break;
+      }
+      case "act": {
+        if (seat < 0) { changed = false; break; }
+        const r = E.act(t, seat, String(m.a), m.amt);
+        if (!r.ok) { this.send(ws, { t: "error", msg: r.error }); changed = false; }
+        break;
+      }
+      case "leave": if (seat >= 0) E.removePlayer(t, seat); else changed = false; break;
+      case "rebuy": changed = seat >= 0 && E.rebuy(t, seat); break;
+      case "sitout": {
+        const s = t.seats[seat];
+        if (!s) { changed = false; break; }
+        if (m.v) s.out = true; else if (s.chips > 0) { s.out = false; s.missed = 0; } else changed = false;
+        break;
+      }
+      case "start": if (isHost && !t.started && E.canStartHand(t)) t.started = true; else changed = false; break;
+      case "bot": {
+        if (!isHost) { changed = false; break; }
+        const names = ["Ada", "Blaise", "Cleo", "Dara", "Egon", "Faye", "Gus", "Hana"];
+        const taken = new Set(t.seats.filter(Boolean).map((s) => s.name));
+        const name = names.find((n) => !taken.has("Bot " + n)) || "Bot";
+        if (E.addPlayer(t, { id: "bot", name: "Bot " + name, bot: true }) < 0) { this.send(ws, { t: "error", msg: "The table is full" }); changed = false; }
+        break;
+      }
+      case "kick": {
+        const k = Number(m.seat);
+        if (!isHost || !t.seats[k] || k === seat) { changed = false; break; }
+        const gone = t.seats[k].token;
+        E.removePlayer(t, k);
+        for (const w of this.open()) if (w.deserializeAttachment()?.token === gone && gone) this.send(w, { t: "kicked" });
+        break;
+      }
+      default: changed = false;
+    }
+    if (changed) await this.commit();
+  }
+
+  uniqueName(name) {
+    const taken = new Set(this.t.seats.filter(Boolean).map((s) => s.name));
+    if (!taken.has(name)) return name;
+    for (let n = 2; ; n++) { const c = `${name.slice(0, 11)} ${n}`; if (!taken.has(c)) return c; }
+  }
+
+  async hello(ws, att, m) {
+    const token = String(m.token || "");
+    if (!/^[\w-]{16,64}$/.test(token)) return this.send(ws, { t: "error", fatal: true, msg: "Bad session" });
+    att.token = token; ws.serializeAttachment(att);
+    if (!this.t) {
+      if (!m.create) return this.send(ws, { t: "error", fatal: true, msg: `There's no table called ${att.room}` });
+      this.t = E.newTable(att.room, String(m.stake || "low"));
+    } else if (m.create && this.seatOf(token) < 0) return this.send(ws, { t: "error", fatal: true, msg: "That code is taken, try again" });
+    this.t.evs = [];
+    if (this.seatOf(token) < 0 && m.join !== false) {
+      if (E.addPlayer(this.t, { id: token.slice(0, 6), token, name: this.uniqueName(clean(m.name) || "Player") }) < 0)
+        this.send(ws, { t: "info", msg: "The table is full, you're watching" });
+    }
+    await this.commit();
+  }
+
+  async webSocketClose(ws) { try { ws.close(); } catch { /* already closed */ } await this.refresh(); }
+  async webSocketError(ws) { await this.refresh(); }
+  async refresh() { if (this.t) { this.t.evs = []; await this.commit(); } }
+
+  async commit() {
+    const t = this.t;
+    t.v++;
+    this.schedule();
+    await this.ctx.storage.put("t", t);
+    if (t.next) await this.ctx.storage.setAlarm(t.next.at); else await this.ctx.storage.deleteAlarm();
+    this.broadcast();
+    t.evs = [];
+  }
+
+  broadcast() {
+    const t = this.t, online = this.online(), now = Date.now();
+    for (const ws of this.open()) {
+      const att = ws.deserializeAttachment();
+      if (!att?.token) continue;
+      const seat = this.seatOf(att.token);
+      this.send(ws, { t: "state", ...E.view(t, seat, online), evs: t.evs || [], timer: t.next?.kind === "turn" ? { seat: t.next.cur, ms: Math.max(0, t.next.at - now), total: t.cfg.turnSecs * 1000 } : null, dealIn: t.next?.kind === "deal" ? Math.max(0, t.next.at - now) : 0 });
+    }
+  }
+
+  /** Decides what happens next and when; one alarm drives bots, turn timers and the next deal. */
+  schedule() {
+    const t = this.t, h = t.hand, now = Date.now(), online = this.online();
+    let next = null;
+    if (h && h.phase !== "done") {
+      const cur = h.cur, seat = t.seats[cur], key = `${h.n}|${h.phase}|${cur}|${E.pot(t)}`;
+      if (seat?.bot) next = { kind: "bot", key, cur, at: now + 700 + Math.random() * 1100 };
+      else {
+        const same = t.next?.key === key;
+        next = { kind: "turn", key, cur, at: same ? t.next.at : now + t.cfg.turnSecs * 1000 };
+        if (!online.includes(cur)) next.at = Math.min(next.at, now + OFFLINE_TURN_MS);
+      }
+    } else if (t.started && online.length && E.canStartHand(t)) {
+      const key = `deal|${t.handNo}`;
+      next = { kind: "deal", key, at: t.next?.key === key ? t.next.at : now + (!h ? 2000 : h.result?.folded ? 4000 : 7000) };
+    } else if (!online.length) next = { kind: "gc", key: "gc", at: t.next?.key === "gc" ? t.next.at : now + IDLE_GC_MS };
+    t.next = next;
+  }
+
+  async alarm() {
+    const t = this.t;
+    if (!t?.next) return;
+    const n = t.next;
+    if (Date.now() < n.at - 25) { await this.ctx.storage.setAlarm(n.at); return; }
+    t.evs = [];
+    if (n.kind === "gc") {
+      if (this.open().length === 0) { await this.ctx.storage.deleteAll(); this.t = null; return; }
+      return this.commit();
+    }
+    if (n.kind === "bot") {
+      const d = E.botDecide(t, n.cur);
+      if (d) E.act(t, n.cur, d.action, d.amount);
+    } else if (n.kind === "turn") E.timeoutAct(t, n.cur);
+    else if (n.kind === "deal") { E.cleanup(t); E.startHand(t); }
+    await this.commit();
+  }
+}

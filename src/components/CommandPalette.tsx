@@ -120,6 +120,14 @@ export default function CommandPalette() {
         run: () => window.location.assign("/blackjack"),
       },
       {
+        id: "action-poker",
+        label: "Play poker with friends",
+        hint: "multiplayer",
+        group: "Actions",
+        // Also outside the app router.
+        run: () => window.location.assign("/poker"),
+      },
+      {
         id: "action-intro",
         label: "Replay the intro",
         hint: "the loading dock",

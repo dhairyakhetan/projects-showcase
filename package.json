@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test:worker": "node cloudflare/worker.test.mjs"
+    "test:worker": "node cloudflare/worker.test.mjs",
+    "test:poker": "node cloudflare/poker/engine.test.mjs"
   },
   "dependencies": {
     "framer-motion": "^11.15.0",

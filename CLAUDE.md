@@ -151,6 +151,40 @@ next.config.ts                only to switch on experimental.globalNotFound
   - Test by driving `/blackjack` with Playwright; `window.BJ` is the app (`BJ.scene`,
     `BJ.store`, `BJ.hits`) and a scripted shoe is `BJ.scene.shoe.stack.push(Card.parse("10S"), ...)`
     (player, dealer up, player, dealer hole, then draws).
+- `/poker` is multiplayer Texas Hold'em (added 28 Nov 2026), built the same way as
+  blackjack: a static HTML shell (`src/app/poker/`, unlisted, reachable from ⌘K as
+  "Play poker with friends") around `public/poker/`, drawn on one canvas. It
+  **imports blackjack's `core.js`, `assets.js` and `sound.js` straight from
+  `/blackjack/js/`** (so the card art, chips, sounds, buttons and modals are the same
+  files — change them carefully) and has its own `store.js`, `net.js`, `lobby.js`,
+  `table.js`. It reads blackjack's saved sound/felt/card-back choices as defaults.
+  Felts are `public/poker/img/felt_*.jpg`: blackjack's with the chip tray, shoe, bet
+  circle and arcs painted out. Play money only, up to 6 seats, no accounts.
+  - **The server is `cloudflare/poker/`** (separate worker `poker`, URL
+    `wss://poker.dhairyaplayz97.workers.dev/ws?room=ABCD`, constant in `net.js`).
+    One **Durable Object per table code** holds the game and the sockets; the free
+    plan allows it because the class is SQLite-backed (`wrangler.toml`,
+    `new_sqlite_classes`). It is the only authority: it shuffles
+    (`crypto.getRandomValues`), validates every action, and sends each player only
+    their own hole cards (`view()` in `engine.js`; the deck never leaves). Clients
+    only send `{t:"act", a, amt}` etc.
+  - **Deploy by hand** (nothing is deployed by pushing): in `cloudflare/poker/`, run
+    `npx wrangler login` then `npx wrangler deploy`. This is the one place a wrangler
+    config exists, because Durable Objects can't be declared from the dashboard editor.
+    Only `https://dhairyakhetan.vercel.app` and `http://localhost` may open a socket.
+  - `engine.js` is plain functions over a JSON table (blinds incl. heads-up, min-raise,
+    short all-ins that don't re-open betting, side pots, odd chips, bots). `worker.js`
+    is the DO: the alarm drives bot moves, the 30 s turn timer (8 s if the player is
+    offline; two missed turns sit them out) and the next deal. It never deals to an
+    empty room, and deletes a table 30 min after the last person leaves.
+    `npm run test:poker` (evaluator, scripted side pots, and 6,000 bot hands checking
+    chips are conserved) — run it after any engine edit.
+  - Identity is a random token in `localStorage["poker-id"]` (with the name); reloading
+    or reconnecting gives the same seat back. The URL `/poker?table=ABCD` is the invite
+    link. Test locally: `npx wrangler dev` (port 8787) in `cloudflare/poker/` and open
+    `http://localhost:3000/poker` (add `?ws=ws://localhost:PORT` for another port);
+    drive two Playwright pages and call `PK.hits.find(h => h.id === "call").fn()`.
+    `window.PK` is the app, `PK.scene.s` the latest server state.
 - `/Japan2026` (a trip planner) was taken down on 22 Oct 2026 at his request; it
   now 404s. `public/japan-sw.js` is a kill switch for its old offline worker:
   it deletes the saved copy on devices and unregisters. Delete it after a few
