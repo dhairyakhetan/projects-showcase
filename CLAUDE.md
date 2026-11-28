@@ -191,10 +191,13 @@ next.config.ts                only to switch on experimental.globalNotFound
     owner can hand the table over, remove players, or close it. Display (felt, card
     back, four-colour deck, sound, volume, animation speed) is per person; the lobby's
     "Playing as …" button opens the same Avatar/Display pages (`ProfileScene`).
-  - **Avatars** (`avatar.js`): nine numbers (head, skin, hair, hair colour, eyes, mouth,
-    body, shirt, background) drawn on the canvas — 13 million faces, stored as a string
-    like `1-3-2-0-4-1-2-5-0` in `poker-id` and on the seat. `LIMITS` there must match
-    `AVATAR_LIMITS` in `engine.js`. Bots get random ones.
+  - **Avatars** (`avatar.js`): a face is one **ID number**, an index into every
+    combination of nine parts (head, skin, hair, hair colour, eyes, mouth, body, shirt,
+    background) — 13,271,040 faces, drawn on the canvas, nothing stored as an image.
+    The Avatar tab shows "Face #…" and lets you type an ID in (friends can share
+    theirs). `LIMITS` there must match `AVATAR_LIMITS` in `engine.js`. **Bots wear the
+    robot** (`"bot"`), which no ID can produce and the server refuses from players.
+    Older saves holding the `1-3-2-…` string are converted on load.
   - Identity is a random token in `localStorage["poker-id"]` (with the name); reloading
     or reconnecting gives the same seat back. The URL `/poker?table=ABCD` is the invite
     link. Test locally: `npx wrangler dev` (port 8787) in `cloudflare/poker/` and open

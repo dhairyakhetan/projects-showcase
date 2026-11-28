@@ -87,7 +87,7 @@ export class Table extends DurableObject {
       case "settings": changed = isHost && E.setCfg(t, m); break;
       case "avatar": {
         const av = E.cleanAvatar(m.v);
-        if (av && t.seats[seat]) t.seats[seat].avatar = av; else changed = false;
+        if (av !== null && t.seats[seat] && !t.seats[seat].bot) t.seats[seat].avatar = av; else changed = false;
         break;
       }
       case "rename": {

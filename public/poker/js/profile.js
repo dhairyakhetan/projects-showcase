@@ -1,7 +1,7 @@
 // Controls shared by the table's settings panel and the lobby's profile page:
 // segmented choices, swatches, a slider, the avatar maker and the display options.
 import { roundRect, button } from "/blackjack/js/core.js";
-import { LIMITS, PART_NAMES, COMBINATIONS, parse, stringify, random, drawAvatar } from "./avatar.js";
+import { LIMITS, PART_NAMES, COMBINATIONS, parse, toId, random, drawAvatar } from "./avatar.js";
 import { identity, saveIdentity } from "./net.js";
 
 const FELTS = { green: "#1e804a", blue: "#1e609e", red: "#96202c", purple: "#60348c", black: "#3e4248" };
@@ -53,10 +53,18 @@ export function sliderRow(app, ctx, { id, label, val, set, x, y, w }) {
 /** The avatar maker. onChange(avatarString) fires after every tweak. */
 export function avatarTab(app, ctx, x, y, w, onChange) {
   const id = identity(), av = parse(id.avatar);
-  const apply = (a) => { id.avatar = stringify(a); saveIdentity(id); onChange?.(id.avatar); app.invalidate(); };
+  const setId = (n) => { id.avatar = n; saveIdentity(id); onChange?.(id.avatar); app.invalidate(); };
+  const apply = (a) => { id.avatar = toId(a); saveIdentity(id); onChange?.(id.avatar); app.invalidate(); };
   drawAvatar(ctx, av, x + 170, y + 140, 220, "rgba(233,196,106,0.9)");
-  button(app, { id: "av-shuffle", x: x + 170, y: y + 290, w: 200, h: 46, label: "Surprise me", icon: "undo", style: "gold", size: 16, fn: () => { app.sound.play("pop", 0.6); apply(parse(random())); } });
-  app.text(`${COMBINATIONS.toLocaleString("en-US")} possible faces`, x + 170, y + 336, { size: 12.5, color: "#a99f88", shadow: null });
+  button(app, { id: "av-shuffle", x: x + 170, y: y + 290, w: 200, h: 46, label: "Surprise me", icon: "undo", style: "gold", size: 16, fn: () => { app.sound.play("pop", 0.6); setId(random()); } });
+  app.text(`Face #${id.avatar.toLocaleString("en-US")}`, x + 170, y + 336, { size: 17, weight: "bold", family: "num", color: "#f6e3a8", shadow: null });
+  app.text(`of ${COMBINATIONS.toLocaleString("en-US")} faces`, x + 170, y + 358, { size: 12.5, color: "#a99f88", shadow: null });
+  button(app, { id: "av-id", x: x + 170, y: y + 402, w: 200, h: 40, label: "Enter an ID", style: "ghost", size: 14, fn: async () => {
+    const v = await app.ask({ label: `Type a face ID, 0 to ${(COMBINATIONS - 1).toLocaleString("en-US")}. Friends can share theirs.`, value: String(id.avatar), max: 10 });
+    const n = Number(String(v ?? "").replace(/[,\s#]/g, ""));
+    if (v === null) return;
+    if (Number.isInteger(n) && n >= 0 && n < COMBINATIONS) setId(n); else app.toast("That ID doesn't match a face", "bad");
+  } });
   const colX = [x + 360, x + 730], colW = 330;
   PART_NAMES.forEach((name, i) => {
     const cx = colX[i % 2], cy = y + 40 + Math.floor(i / 2) * 78;

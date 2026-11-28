@@ -1,5 +1,5 @@
 // Avatars are drawn, not stored as pictures: nine small numbers pick the parts,
-// so there are millions of faces and the server only keeps a short string.
+// so there are millions of faces and the server only keeps one number.
 // LIMITS must match AVATAR_LIMITS in cloudflare/poker/engine.js.
 export const LIMITS = [3, 6, 10, 8, 6, 6, 4, 8, 8];
 export const PART_NAMES = ["Head", "Skin", "Hair", "Hair colour", "Eyes", "Mouth", "Body", "Shirt", "Background"];
@@ -10,13 +10,26 @@ const SHIRT = ["#c8f55a", "#e06c5a", "#4f8fd9", "#8e6bd8", "#f2b84b", "#3fb38a",
 const BG = ["#1f3b2c", "#2c2f4a", "#4a2c35", "#3b3a26", "#26404a", "#3f2f4f", "#4a3a26", "#33373d"];
 const INK = "#241913";
 
-export const parse = (s) => {
-  const p = String(s ?? "").split("-").map(Number);
-  return LIMITS.map((n, i) => (Number.isInteger(p[i]) && p[i] >= 0 && p[i] < n ? p[i] : 0));
-};
-export const stringify = (a) => a.join("-");
-export const random = () => stringify(LIMITS.map((n) => Math.floor(Math.random() * n)));
+// A face ID counts through every combination (mixed radix), so any ID from 0 up
+// to COMBINATIONS - 1 is a different face and nothing is looked up in a table.
 export const COMBINATIONS = LIMITS.reduce((a, b) => a * b, 1);
+export const toId = (parts) => parts.reduce((id, v, i) => id * LIMITS[i] + v, 0);
+export function fromId(id) {
+  const parts = [];
+  for (let i = LIMITS.length - 1; i >= 0; i--) { parts[i] = id % LIMITS[i]; id = Math.floor(id / LIMITS[i]); }
+  return parts;
+}
+/** An ID, an old "1-2-3-..." string, or "bot" -> the part list (or "bot" for the robot). */
+export function parse(v) {
+  if (v === "bot") return "bot";
+  if (typeof v === "string" && v.includes("-")) {
+    const p = v.split("-").map(Number);
+    return LIMITS.map((n, i) => (Number.isInteger(p[i]) && p[i] >= 0 && p[i] < n ? p[i] : 0));
+  }
+  const n = Number(v);
+  return fromId(Number.isInteger(n) && n >= 0 && n < COMBINATIONS ? n : 0);
+}
+export const random = () => Math.floor(Math.random() * COMBINATIONS);
 
 function shade(hex, amt) {
   const n = parseInt(hex.slice(1), 16);
@@ -26,7 +39,9 @@ function shade(hex, amt) {
 
 /** Draws avatar `av` (an array or its string) as a circle of diameter s centred on (cx, cy). */
 export function drawAvatar(ctx, av, cx, cy, s, ring = null) {
-  const [shape, skin, hair, hc, eyes, mouth, body, shirt, bg] = Array.isArray(av) ? av : parse(av);
+  const parts = Array.isArray(av) || av === "bot" ? av : parse(av);
+  if (parts === "bot") return drawRobot(ctx, cx, cy, s, ring);
+  const [shape, skin, hair, hc, eyes, mouth, body, shirt, bg] = parts;
   const sk = SKIN[skin], skd = shade(sk, -0.16), hcol = HAIR[hc], sh = SHIRT[shirt];
   const hx = cx, hy = cy - 0.07 * s;
   const rx = shape === 1 ? 0.22 * s : 0.25 * s, ry = shape === 1 ? 0.31 * s : 0.27 * s;
@@ -85,6 +100,28 @@ export function drawAvatar(ctx, av, cx, cy, s, ring = null) {
   else if (mouth === 3) { ell(hx, my, 0.03 * s, 0.038 * s, INK); }
   else if (mouth === 4) { ctx.beginPath(); ctx.moveTo(hx - 0.05 * s, my + 0.01 * s); ctx.quadraticCurveTo(hx + 0.02 * s, my + 0.02 * s, hx + 0.07 * s, my - 0.03 * s); ctx.stroke(); }
   else { arc(hx, my - 0.03 * s, 0.07 * s, false); ell(hx + 0.01 * s, my + 0.045 * s, 0.025 * s, 0.03 * s, "#e0707a"); }
+  ctx.restore();
+  if (ring) { ctx.beginPath(); ctx.arc(cx, cy, s / 2 - 1, 0, 7); ctx.strokeStyle = ring; ctx.lineWidth = Math.max(2, s * 0.045); ctx.stroke(); }
+}
+
+/** The bots' own face. No ID produces it, so only bots wear it. */
+function drawRobot(ctx, cx, cy, s, ring) {
+  ctx.save();
+  ctx.beginPath(); ctx.arc(cx, cy, s / 2, 0, 7); ctx.clip();
+  ctx.fillStyle = "#16262b"; ctx.fillRect(cx - s / 2, cy - s / 2, s, s);
+  const rr = (x, y, w, h, r, fill, stroke) => { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fillStyle = fill; ctx.fill(); if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = Math.max(1, 0.015 * s); ctx.stroke(); } };
+  rr(cx - 0.4 * s, cy + 0.3 * s, 0.8 * s, 0.4 * s, 0.1 * s, "#6c7a86", "#3a444d");          // shoulders
+  rr(cx - 0.06 * s, cy + 0.16 * s, 0.12 * s, 0.18 * s, 0, "#4b5660");                       // neck
+  ctx.strokeStyle = "#9aa6b0"; ctx.lineWidth = Math.max(1.5, 0.02 * s);                      // antenna
+  ctx.beginPath(); ctx.moveTo(cx, cy - 0.27 * s); ctx.lineTo(cx, cy - 0.39 * s); ctx.stroke();
+  ctx.beginPath(); ctx.arc(cx, cy - 0.41 * s, 0.035 * s, 0, 7); ctx.fillStyle = "#c8f55a"; ctx.fill();
+  rr(cx - 0.29 * s, cy - 0.27 * s, 0.58 * s, 0.5 * s, 0.1 * s, "#a9b6c1", "#52606b");        // head
+  rr(cx - 0.22 * s, cy - 0.16 * s, 0.44 * s, 0.17 * s, 0.07 * s, "#10181c");                 // visor
+  for (const sx of [-1, 1]) { ctx.beginPath(); ctx.arc(cx + sx * 0.09 * s, cy - 0.075 * s, 0.038 * s, 0, 7); ctx.fillStyle = "#c8f55a"; ctx.fill(); }
+  rr(cx - 0.14 * s, cy + 0.07 * s, 0.28 * s, 0.1 * s, 0.03 * s, "#2b343b");                  // grille
+  ctx.strokeStyle = "#7d8a95"; ctx.lineWidth = Math.max(1, 0.012 * s);
+  for (let k = -2; k <= 2; k++) { ctx.beginPath(); ctx.moveTo(cx + k * 0.05 * s, cy + 0.08 * s); ctx.lineTo(cx + k * 0.05 * s, cy + 0.16 * s); ctx.stroke(); }
+  for (const sx of [-1, 1]) rr(cx + sx * 0.31 * s - 0.02 * s, cy - 0.08 * s, 0.04 * s, 0.14 * s, 0.015 * s, "#7d8a95"); // ear bolts
   ctx.restore();
   if (ring) { ctx.beginPath(); ctx.arc(cx, cy, s / 2 - 1, 0, 7); ctx.strokeStyle = ring; ctx.lineWidth = Math.max(2, s * 0.045); ctx.stroke(); }
 }

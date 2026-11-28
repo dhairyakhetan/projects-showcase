@@ -3,7 +3,7 @@
 const LOCAL = ["localhost", "127.0.0.1"].includes(location.hostname);
 const WORKER = LOCAL ? (new URLSearchParams(location.search).get("ws") || "ws://localhost:8787") : "wss://poker.dhairyaplayz97.workers.dev";
 
-import { random as randomAvatar } from "./avatar.js";
+import { random as randomAvatar, parse as parseAvatar, toId } from "./avatar.js";
 
 export function identity() {
   let id = null;
@@ -12,7 +12,8 @@ export function identity() {
     const b = crypto.getRandomValues(new Uint8Array(18));
     id = { token: [...b].map((x) => (x % 36).toString(36)).join(""), name: "" };
   }
-  if (!id.avatar) { id.avatar = randomAvatar(); saveIdentity(id); }
+  if (typeof id.avatar === "string" && id.avatar.includes("-")) { id.avatar = toId(parseAvatar(id.avatar)); saveIdentity(id); }   // older saves
+  if (!Number.isInteger(id.avatar)) { id.avatar = randomAvatar(); saveIdentity(id); }
   return id;
 }
 export function saveIdentity(id) { try { localStorage.setItem("poker-id", JSON.stringify(id)); } catch { /* blocked */ } }

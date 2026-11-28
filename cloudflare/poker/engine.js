@@ -7,13 +7,16 @@ const RANKS = "23456789TJQKA";
 const RANK_NAME = ["", "", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Jack", "Queen", "King", "Ace"];
 const RANK_PLURAL = ["", "", "Twos", "Threes", "Fours", "Fives", "Sixes", "Sevens", "Eights", "Nines", "Tens", "Jacks", "Queens", "Kings", "Aces"];
 
-// Avatars are nine small numbers (shape, skin, hair, hair colour, eyes, mouth, body, shirt, background);
-// the limits mirror public/poker/js/avatar.js, which draws them.
+// A player's face is one number: an index into every combination of nine parts
+// (head, skin, hair, hair colour, eyes, mouth, body, shirt, background). The
+// limits mirror public/poker/js/avatar.js, which draws it. Bots wear "bot", a
+// robot no player ID can ever produce.
 export const AVATAR_LIMITS = [3, 6, 10, 8, 6, 6, 4, 8, 8];
-export const randomAvatar = (rnd = Math.random) => AVATAR_LIMITS.map((n) => Math.floor(rnd() * n)).join("-");
+export const AVATAR_COUNT = AVATAR_LIMITS.reduce((a, b) => a * b, 1);
+export const randomAvatar = (rnd = Math.random) => Math.floor(rnd() * AVATAR_COUNT);
 export const cleanAvatar = (v) => {
-  const p = String(v ?? "").split("-").map(Number);
-  return p.length === AVATAR_LIMITS.length && p.every((x, i) => Number.isInteger(x) && x >= 0 && x < AVATAR_LIMITS[i]) ? p.join("-") : null;
+  const n = typeof v === "number" || (typeof v === "string" && /^\d{1,8}$/.test(v)) ? Number(v) : NaN;
+  return Number.isInteger(n) && n >= 0 && n < AVATAR_COUNT ? n : null;
 };
 
 export const SETTING_CHOICES = {
@@ -147,7 +150,7 @@ export function addPlayer(t, p) {
   // a seat whose player left mid-hand is free again as soon as they've folded
   const i = t.seats.findIndex((s) => !s || s.gone);
   if (i < 0) return -1;
-  t.seats[i] = { id: p.id, token: p.token || null, name: p.name, avatar: cleanAvatar(p.avatar) || randomAvatar(), bot: !!p.bot, chips: t.cfg.stack, out: false, gone: false, missed: 0, buys: 1 };
+  t.seats[i] = { id: p.id, token: p.token || null, name: p.name, avatar: p.bot ? "bot" : (cleanAvatar(p.avatar) ?? randomAvatar()), bot: !!p.bot, chips: t.cfg.stack, out: false, gone: false, missed: 0, buys: 1 };
   if (!p.bot && t.host < 0) t.host = i;
   say(t, `${p.name} sat down`);
   ev(t, { k: "sit", seat: i });
