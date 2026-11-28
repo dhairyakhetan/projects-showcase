@@ -1,0 +1,76 @@
+// The table's settings panel: the owner's page and the table rules, who's
+// sitting where, and your own avatar and display options. Drawn over the table.
+import { panel, button, roundRect } from "/blackjack/js/core.js";
+import { drawAvatar, parse } from "./avatar.js";
+import { avatarTab, displayTab, segRow } from "./profile.js";
+
+const TABS = [["table", "Table"], ["players", "Players"], ["avatar", "Avatar"], ["display", "Display"]];
+const fmt = (n) => "$" + Math.round(n).toLocaleString("en-US");
+const BLINDS = [[5, "5 / 10"], [10, "10 / 20"], [25, "25 / 50"], [50, "50 / 100"], [100, "100 / 200"], [500, "500 / 1,000"]];
+const STACKS = [1000, 2000, 5000, 10000, 20000, 100000].map((v) => [v, v.toLocaleString("en-US")]);
+
+export class TablePanel {
+  constructor(sc, tab = "table") { this.sc = sc; this.tab = tab; }
+
+  draw(ctx) {
+    const sc = this.sc, a = sc.app, s = sc.s, [vx0, vy0, vx1, vy1] = a.view;
+    const isHost = s.you >= 0 && s.you === s.host;
+    ctx.fillStyle = "rgba(0,0,0,0.62)"; ctx.fillRect(vx0 - 10, vy0 - 10, vx1 - vx0 + 20, vy1 - vy0 + 20);
+    a.hit({ id: "pbg", x: 800, y: 450, w: 8000, h: 6000, press: () => {}, fn: () => this.close() });
+    const px = 220, py = Math.max(vy0 + 20, 80), pw = 1160, ph = Math.min(740, vy1 - py - 20);
+    a.hit({ id: "pbody", x: px + pw / 2, y: py + ph / 2, w: pw, h: ph, press: () => {}, fn: () => {} });
+    panel(ctx, px, py, pw, ph, { r: 22, fill: "rgba(14,16,19,0.98)", border: "rgba(233,196,106,0.7)", shadow: true });
+    TABS.forEach(([id, label], i) => {
+      const on = this.tab === id, w = 150, x = px + 40 + i * (w + 10) + w / 2;
+      button(a, { id: "tab-" + id, x, y: py + 46, w, h: 42, label, style: on ? "gold" : "dark", size: 16, fn: () => { this.tab = id; a.invalidate(); } });
+    });
+    button(a, { id: "pclose", x: px + pw - 70, y: py + 46, w: 110, h: 42, label: "Close", icon: "close", style: "ghost", size: 15, iconSize: 15, fn: () => this.close() });
+    const x = px + 40, y0 = py + 100, w = pw - 80;
+    if (this.tab === "table") this.tableTab(ctx, x, y0, w, isHost);
+    else if (this.tab === "players") this.playersTab(ctx, x, y0, w, isHost);
+    else if (this.tab === "avatar") avatarTab(a, ctx, x, y0, w, (v) => sc.net.send({ t: "avatar", v }));
+    else displayTab(a, ctx, x, y0, w, { rename: () => sc.rename() });
+  }
+
+  close() { this.sc.panel = null; this.sc.app.invalidate(); }
+
+  tableTab(ctx, x, y, w, isHost) {
+    const sc = this.sc, a = sc.app, s = sc.s, owner = s.seats[s.host], cfg = s.cfg;
+    panel(ctx, x, y, w, 100, { r: 16, fill: "rgba(30,26,12,0.9)", border: "rgba(233,196,106,0.5)", bw: 1.2 });
+    if (owner) drawAvatar(ctx, parse(owner.avatar), x + 56, y + 50, 70, "#e9c46a");
+    a.text("TABLE OWNER", x + 110, y + 28, { size: 12, weight: "bold", family: "num", color: "#c9a85a", align: "left", shadow: null });
+    a.text(owner ? owner.name + (isHost ? "  (you)" : "") : "No owner", x + 110, y + 56, { size: 26, weight: "bold", family: "display", color: "#f6e3a8", align: "left", shadow: null });
+    a.text(`Table ${s.code} · started this game`, x + 110, y + 82, { size: 13, color: "#bfb494", align: "left", shadow: null });
+    button(a, { id: "p-invite", x: x + w - 270, y: y + 50, w: 190, h: 44, label: "Copy invite link", style: "dark", size: 15, fn: () => sc.invite() });
+    if (isHost) button(a, { id: "p-close", x: x + w - 90, y: y + 50, w: 150, h: 44, label: "Close table", style: "red", size: 15, fn: () => sc.closeTable() });
+    const row = 58, r0 = y + 150, send = (k) => (v) => sc.net.send({ t: "settings", [k]: v });
+    segRow(a, ctx, { id: "c-sb", label: "Blinds", sub: "Small / big blind", opts: BLINDS, val: cfg.sb, x, y: r0, w, set: send("sb"), enabled: isHost });
+    segRow(a, ctx, { id: "c-st", label: "Starting chips", sub: "For new players and rebuys", opts: STACKS, val: cfg.stack, x, y: r0 + row, w, set: send("stack"), enabled: isHost });
+    segRow(a, ctx, { id: "c-ts", label: "Turn timer", sub: "Then it checks or folds for them", opts: [15, 30, 60, 90].map((v) => [v, v + "s"]), val: cfg.turnSecs, x, y: r0 + row * 2, w, set: send("turnSecs"), enabled: isHost });
+    segRow(a, ctx, { id: "c-bs", label: "Bot speed", opts: [["fast", "Fast"], ["normal", "Normal"], ["slow", "Slow"]], val: cfg.botSpeed, x, y: r0 + row * 3, w, set: send("botSpeed"), enabled: isHost });
+    segRow(a, ctx, { id: "c-by", label: "Bot style", sub: "How loose and bluffy they play", opts: [["careful", "Careful"], ["balanced", "Balanced"], ["wild", "Wild"]], val: cfg.botStyle, x, y: r0 + row * 4, w, set: send("botStyle"), enabled: isHost });
+    segRow(a, ctx, { id: "c-rb", label: "Rebuys", sub: "Let broke players buy back in", opts: [[true, "Allowed"], [false, "Off"]], val: cfg.rebuys, x, y: r0 + row * 5, w, set: send("rebuys"), enabled: isHost });
+    a.text(isHost ? "Changes apply from the next hand." : `Only ${owner?.name || "the owner"} can change these.`, x, r0 + row * 5 + 54, { size: 13.5, color: "#a99f88", align: "left", shadow: null });
+  }
+
+  playersTab(ctx, x, y, w, isHost) {
+    const sc = this.sc, a = sc.app, s = sc.s;
+    const seated = s.seats.map((p, i) => (p ? { p, i } : null)).filter(Boolean);
+    seated.forEach(({ p, i }, n) => {
+      const ry = y + 34 + n * 74;
+      panel(ctx, x, ry - 31, w, 64, { r: 14, fill: "rgba(24,26,30,0.9)", border: i === s.host ? "rgba(233,196,106,0.6)" : "rgba(255,255,255,0.1)", bw: 1.2 });
+      drawAvatar(ctx, parse(p.avatar), x + 42, ry, 48, i === s.host ? "#e9c46a" : null);
+      a.text(p.name, x + 82, ry - 9, { size: 18, weight: "bold", color: i === s.you ? "#f6e3a8" : "#f4ecd8", align: "left", shadow: null });
+      const tag = [i === s.host ? "OWNER" : "", p.bot ? "BOT" : "", i === s.you ? "YOU" : "", !p.connected ? "OFFLINE" : "", p.out ? "SITTING OUT" : ""].filter(Boolean).join(" · ");
+      a.text(tag || "PLAYER", x + 82, ry + 14, { size: 11.5, weight: "bold", family: "num", color: "#c9a85a", align: "left", shadow: null });
+      a.text(fmt(p.chips), x + w - 360, ry, { size: 20, weight: "bold", family: "num", color: "#f6e3a8", align: "right", shadow: null });
+      if (isHost && i !== s.you) {
+        if (!p.bot) button(a, { id: "own" + i, x: x + w - 205, y: ry, w: 140, h: 38, label: "Make owner", style: "dark", size: 13.5, fn: () => sc.makeOwner(i, p.name) });
+        button(a, { id: "rm" + i, x: x + w - 70, y: ry, w: 110, h: 38, label: "Remove", style: "red", size: 13.5, fn: () => sc.net.send({ t: "kick", seat: i }) });
+      }
+    });
+    const free = s.seats.filter((p) => !p).length;
+    if (isHost) button(a, { id: "p-addbot", x: x + 110, y: y + 34 + seated.length * 74 + 30, w: 210, h: 44, label: "Add a bot", icon: "hint", style: "dark", size: 15, enabled: free > 0, fn: () => sc.net.send({ t: "bot" }) });
+    void roundRect;
+  }
+}

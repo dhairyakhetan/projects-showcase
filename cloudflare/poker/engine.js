@@ -7,6 +7,24 @@ const RANKS = "23456789TJQKA";
 const RANK_NAME = ["", "", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Jack", "Queen", "King", "Ace"];
 const RANK_PLURAL = ["", "", "Twos", "Threes", "Fours", "Fives", "Sixes", "Sevens", "Eights", "Nines", "Tens", "Jacks", "Queens", "Kings", "Aces"];
 
+// Avatars are nine small numbers (shape, skin, hair, hair colour, eyes, mouth, body, shirt, background);
+// the limits mirror public/poker/js/avatar.js, which draws them.
+export const AVATAR_LIMITS = [3, 6, 10, 8, 6, 6, 4, 8, 8];
+export const randomAvatar = (rnd = Math.random) => AVATAR_LIMITS.map((n) => Math.floor(rnd() * n)).join("-");
+export const cleanAvatar = (v) => {
+  const p = String(v ?? "").split("-").map(Number);
+  return p.length === AVATAR_LIMITS.length && p.every((x, i) => Number.isInteger(x) && x >= 0 && x < AVATAR_LIMITS[i]) ? p.join("-") : null;
+};
+
+export const SETTING_CHOICES = {
+  sb: [5, 10, 25, 50, 100, 500],
+  stack: [1000, 2000, 5000, 10000, 20000, 100000],
+  turnSecs: [15, 30, 60, 90],
+  botSpeed: ["fast", "normal", "slow"],
+  botStyle: ["careful", "balanced", "wild"],
+  rebuys: [true, false],
+};
+
 export const STAKES = {
   low: { sb: 10, bb: 20, stack: 2000 },
   mid: { sb: 50, bb: 100, stack: 10000 },
@@ -101,17 +119,35 @@ export function handName(score) {
 
 // ------------------------------------------------------------------ table
 export function newTable(code, stake = "low") {
-  const cfg = { ...(STAKES[stake] || STAKES.low), stake: STAKES[stake] ? stake : "low", turnSecs: 30 };
+  const cfg = { ...(STAKES[stake] || STAKES.low), turnSecs: 30, botSpeed: "normal", botStyle: "balanced", rebuys: true };
   return { code, cfg, v: 0, host: -1, started: false, button: -1, seats: Array(SEATS).fill(null), hand: null, next: null, log: [], handNo: 0 };
 }
 
 const say = (t, text) => { t.log.push(text); if (t.log.length > 40) t.log.shift(); };
 const ev = (t, e) => { (t.evs ||= []).push(e); };
 
+/** Host-only changes, checked against the allowed choices. Takes effect from the next hand. */
+export function setCfg(t, patch) {
+  let changed = false;
+  for (const [k, list] of Object.entries(SETTING_CHOICES)) {
+    if (!(k in patch) || !list.includes(patch[k]) || t.cfg[k] === patch[k]) continue;
+    t.cfg[k] = patch[k]; changed = true;
+    if (k === "sb") t.cfg.bb = patch[k] * 2;
+  }
+  if (changed) say(t, "Table settings changed");
+  return changed;
+}
+
+/** A human who is seated, in the game, has chips and is connected. Bots only play while one exists. */
+export function hasActiveHuman(t, online) {
+  return t.seats.some((s, i) => s && !s.bot && !s.gone && !s.out && s.chips > 0 && online.includes(i));
+}
+
 export function addPlayer(t, p) {
-  const i = t.seats.findIndex((s) => !s);
+  // a seat whose player left mid-hand is free again as soon as they've folded
+  const i = t.seats.findIndex((s) => !s || s.gone);
   if (i < 0) return -1;
-  t.seats[i] = { id: p.id, token: p.token || null, name: p.name, bot: !!p.bot, chips: t.cfg.stack, out: false, gone: false, missed: 0, buys: 1 };
+  t.seats[i] = { id: p.id, token: p.token || null, name: p.name, avatar: cleanAvatar(p.avatar) || randomAvatar(), bot: !!p.bot, chips: t.cfg.stack, out: false, gone: false, missed: 0, buys: 1 };
   if (!p.bot && t.host < 0) t.host = i;
   say(t, `${p.name} sat down`);
   ev(t, { k: "sit", seat: i });
@@ -359,7 +395,7 @@ export function cleanup(t) {
 
 export function rebuy(t, i) {
   const s = t.seats[i], h = t.hand;
-  if (!s || s.chips > 0 || (h && h.phase !== "done" && h.p[i])) return false;
+  if (!s || !t.cfg.rebuys || s.chips > 0 || (h && h.phase !== "done" && h.p[i])) return false;
   s.chips = t.cfg.stack; s.buys++; s.out = false; s.missed = 0;
   say(t, `${s.name} rebuys`);
   return true;
@@ -399,8 +435,9 @@ export function botDecide(t, i, rnd = Math.random) {
   const o = options(t, i), h = t.hand, p = h.p[i], s = t.seats[i];
   if (!o) return null;
   const str = h.board.length ? postflopStrength(p.cards, h.board) : preflopStrength(p.cards);
-  const potNow = pot(t), jitter = (rnd() - 0.5) * 0.12, v = str + jitter;
-  const bluff = rnd() < 0.07 && o.canRaise && h.board.length > 0;
+  const style = t.cfg.botStyle, shift = style === "wild" ? 0.12 : style === "careful" ? -0.08 : 0;
+  const potNow = pot(t), jitter = (rnd() - 0.5) * 0.12, v = str + jitter + shift;
+  const bluff = rnd() < (style === "wild" ? 0.2 : style === "careful" ? 0.02 : 0.07) && o.canRaise && h.board.length > 0;
   const sizeTo = (frac) => {
     const to = Math.round((h.bet + Math.max(h.minRaise, frac * (potNow + o.toCall))) / t.cfg.sb) * t.cfg.sb;
     return Math.max(o.minTo, Math.min(o.maxTo, to));
@@ -421,10 +458,10 @@ export function botDecide(t, i, rnd = Math.random) {
 export function view(t, me, connected = []) {
   const h = t.hand, res = h?.result;
   const out = {
-    v: t.v, code: t.code, cfg: t.cfg, host: t.host, you: me, started: t.started, button: t.button, log: t.log.slice(-6),
+    v: t.v, code: t.code, cfg: t.cfg, host: t.host, paused: !!t.paused, you: me, started: t.started, button: t.button, log: t.log.slice(-6),
     seats: t.seats.map((s, i) => {
       if (!s || s.gone) return null;
-      const p = h?.p[i], o = { name: s.name, chips: s.chips, bot: s.bot, out: s.out, connected: s.bot || connected.includes(i) };
+      const p = h?.p[i], o = { name: s.name, avatar: s.avatar, chips: s.chips, bot: s.bot, out: s.out, connected: s.bot || connected.includes(i) };
       if (p) {
         o.inHand = true; o.bet = p.bet; o.folded = p.folded; o.allin = p.allin; o.last = p.last;
         if (!p.folded) {

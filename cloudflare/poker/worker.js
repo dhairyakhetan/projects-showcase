@@ -66,7 +66,7 @@ export class Table extends DurableObject {
     switch (m.t) {
       case "sit": {
         if (seat >= 0) { changed = false; break; }
-        const i = E.addPlayer(t, { id: att.token.slice(0, 6), token: att.token, name: this.uniqueName(clean(m.name) || "Player") });
+        const i = E.addPlayer(t, { id: att.token.slice(0, 6), token: att.token, name: this.uniqueName(clean(m.name) || "Player"), avatar: m.avatar });
         if (i < 0) { this.send(ws, { t: "error", msg: "The table is full" }); changed = false; }
         break;
       }
@@ -83,6 +83,29 @@ export class Table extends DurableObject {
         if (!s) { changed = false; break; }
         if (m.v) s.out = true; else if (s.chips > 0) { s.out = false; s.missed = 0; } else changed = false;
         break;
+      }
+      case "settings": changed = isHost && E.setCfg(t, m); break;
+      case "avatar": {
+        const av = E.cleanAvatar(m.v);
+        if (av && t.seats[seat]) t.seats[seat].avatar = av; else changed = false;
+        break;
+      }
+      case "rename": {
+        const s = t.seats[seat], n = clean(m.name);
+        if (!s || !n || n === s.name) { changed = false; break; }
+        s.name = this.uniqueName(n);
+        break;
+      }
+      case "owner": {
+        const k = Number(m.seat);
+        if (isHost && t.seats[k] && !t.seats[k].bot && !t.seats[k].gone && k !== seat) t.host = k; else changed = false;
+        break;
+      }
+      case "close": {
+        if (!isHost) { changed = false; break; }
+        for (const w of this.open()) { this.send(w, { t: "closed" }); w.close(1000, "closed"); }
+        await this.ctx.storage.deleteAll(); await this.ctx.storage.deleteAlarm(); this.t = null;
+        return;
       }
       case "start": if (isHost && !t.started && E.canStartHand(t)) t.started = true; else changed = false; break;
       case "bot": {
@@ -122,7 +145,7 @@ export class Table extends DurableObject {
     } else if (m.create && this.seatOf(token) < 0) return this.send(ws, { t: "error", fatal: true, msg: "That code is taken, try again" });
     this.t.evs = [];
     if (this.seatOf(token) < 0 && m.join !== false) {
-      if (E.addPlayer(this.t, { id: token.slice(0, 6), token, name: this.uniqueName(clean(m.name) || "Player") }) < 0)
+      if (E.addPlayer(this.t, { id: token.slice(0, 6), token, name: this.uniqueName(clean(m.name) || "Player"), avatar: m.avatar }) < 0)
         this.send(ws, { t: "info", msg: "The table is full, you're watching" });
     }
     await this.commit();
@@ -158,17 +181,20 @@ export class Table extends DurableObject {
     let next = null;
     if (h && h.phase !== "done") {
       const cur = h.cur, seat = t.seats[cur], key = `${h.n}|${h.phase}|${cur}|${E.pot(t)}`;
-      if (seat?.bot) next = { kind: "bot", key, cur, at: now + 700 + Math.random() * 1100 };
+      const [lo, span] = { fast: [250, 450], normal: [700, 1100], slow: [1600, 1600] }[t.cfg.botSpeed] || [700, 1100];
+      if (seat?.bot) next = { kind: "bot", key, cur, at: now + lo + Math.random() * span };
       else {
         const same = t.next?.key === key;
         next = { kind: "turn", key, cur, at: same ? t.next.at : now + t.cfg.turnSecs * 1000 };
         if (!online.includes(cur)) next.at = Math.min(next.at, now + OFFLINE_TURN_MS);
       }
-    } else if (t.started && online.length && E.canStartHand(t)) {
+    } else if (t.started && E.hasActiveHuman(t, online) && E.canStartHand(t)) {
       const key = `deal|${t.handNo}`;
       next = { kind: "deal", key, at: t.next?.key === key ? t.next.at : now + (!h ? 2000 : h.result?.folded ? 4000 : 7000) };
-    } else if (!online.length) next = { kind: "gc", key: "gc", at: t.next?.key === "gc" ? t.next.at : now + IDLE_GC_MS };
+    } else if (!online.length || t.started) next = { kind: "gc", key: "gc", at: t.next?.key === "gc" ? t.next.at : now + IDLE_GC_MS };
     t.next = next;
+    // bots never play on alone: with no active human the table waits, and says so
+    t.paused = !!(t.started && (!h || h.phase === "done") && !E.hasActiveHuman(t, online));
   }
 
   async alarm() {
@@ -179,6 +205,7 @@ export class Table extends DurableObject {
     t.evs = [];
     if (n.kind === "gc") {
       if (this.open().length === 0) { await this.ctx.storage.deleteAll(); this.t = null; return; }
+      t.next = null;                     // someone is still here: start the idle clock again
       return this.commit();
     }
     if (n.kind === "bot") {

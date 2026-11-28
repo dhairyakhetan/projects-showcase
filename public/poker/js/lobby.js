@@ -1,6 +1,8 @@
 // The front door: make a table, join one by its code, or play bots on your own.
 import { button, panel } from "/blackjack/js/core.js";
 import { identity, saveIdentity } from "./net.js";
+import { drawAvatar, parse } from "./avatar.js";
+import { avatarTab, displayTab } from "./profile.js";
 
 const STAKES = [
   ["low", "10 / 20", "2,000 chips each"],
@@ -37,11 +39,6 @@ export class LobbyScene {
       if (code && /^[a-z]{4}$/i.test(code)) await this.app.openTable({ code });
       else if (code) this.app.toast("A table code is four letters", "bad");
     } finally { this.busy = false; }
-  }
-  async rename() {
-    const id = identity();
-    const n = await this.app.ask({ label: "Your name at the table", value: id.name });
-    if (n) { id.name = n.replace(/[<>]/g, "").slice(0, 14); saveIdentity(id); }
   }
 
   items() {
@@ -82,7 +79,8 @@ export class LobbyScene {
       y += h / 2 + 16;
     });
     const nm = identity().name;
-    button(a, { id: "lob-name", x: lx, y: y + 20, w: 360 * k, h: 40 * k, label: nm ? `Playing as ${nm}` : "Choose your name", style: "ghost", size: 14 * k, fn: () => this.rename() });
+    drawAvatar(ctx, parse(identity().avatar), lx - 152 * k, y + 22, 46 * k, "rgba(233,196,106,0.9)");
+    button(a, { id: "lob-name", x: lx + 32 * k, y: y + 22, w: 296 * k, h: 40 * k, label: nm ? `Playing as ${nm}` : "Choose your name & face", style: "ghost", size: 14 * k, fn: () => a.goto("profile") });
 
     const rx = 1130;
     a.assets.card(ctx, "AS", rx - 100, 330 + bob(0), { scale: 1.45, rot: -0.3 });
@@ -96,5 +94,28 @@ export class LobbyScene {
     a.text("Play money only, no real gambling", rx, 646, { size: 13, color: "#c9bda0" });
     if (!a.touch) a.text("F11 fullscreen  ·  M mute", vx1 - 30, vy1 - 22, { size: 11.5, color: "#8d8470", align: "right" });
     void vx0;
+  }
+}
+
+/** Your name, face and display options, away from any table. */
+export class ProfileScene {
+  constructor(app) { this.app = app; this.name = "profile"; this.alive = true; this.tab = "avatar"; }
+  onDestroy() { this.alive = false; }
+  onKey(k) { if (k === "Escape") { this.app.goto("lobby"); return true; } return false; }
+  async rename() {
+    const id = identity();
+    const n = await this.app.ask({ label: "Your name at the table", value: id.name });
+    if (n) { id.name = n.replace(/[<>]/g, "").slice(0, 14); saveIdentity(id); this.app.invalidate(); }
+  }
+  draw(ctx) {
+    const a = this.app, [vx0, vy0, vx1, vy1] = a.view;
+    a.assets.background(ctx, a, "bg");
+    ctx.fillStyle = "rgba(0,0,0,0.4)"; ctx.fillRect(vx0, vy0, vx1 - vx0, vy1 - vy0);
+    a.text("Your profile", 800, 56, { size: 40, weight: "bold", family: "display", color: "#f2d07a" });
+    button(a, { id: "back", x: vx0 + 80, y: 56, w: 120, h: 40, label: "Back", icon: "back", style: "ghost", size: 15, iconSize: 17, fn: () => a.goto("lobby") });
+    panel(ctx, 220, 110, 1160, 720, { r: 22, fill: "rgba(14,16,19,0.95)", border: "rgba(233,196,106,0.6)", shadow: true });
+    [["avatar", "Avatar"], ["display", "Display"]].forEach(([id, label], i) => button(a, { id: "pt-" + id, x: 330 + i * 160, y: 156, w: 150, h: 42, label, style: this.tab === id ? "gold" : "dark", size: 16, fn: () => { this.tab = id; a.invalidate(); } }));
+    if (this.tab === "avatar") avatarTab(a, ctx, 260, 210, 1080);
+    else displayTab(a, ctx, 260, 210, 1080, this);
   }
 }

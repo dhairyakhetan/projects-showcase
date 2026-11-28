@@ -2,7 +2,9 @@
 // turns clicks into requests. Seats are drawn relative to you, so you always
 // sit at the bottom.
 import { roundRect, panel, button, ease } from "/blackjack/js/core.js";
-import { identity } from "./net.js";
+import { identity, saveIdentity } from "./net.js";
+import { drawAvatar, parse } from "./avatar.js";
+import { TablePanel } from "./panel.js";
 
 const CENTER = [800, 400];
 const BOARD_Y = 405, BOARD_DX = 110, BOARD_SCALE = 0.78;
@@ -25,7 +27,7 @@ export class TableScene {
     this.dealAt = {}; this.flipAt = {}; this.boardAt = []; this.fx = []; this.animUntil = 0; this.kept = false;
     this.raise = { to: 0, key: "" };
     this.status = "open"; this.copied = 0; this.winAt = 0; this.myTurnSince = 0;
-    this.pendingState = state;
+    this.pendingState = state; this.panel = null;
   }
 
   start() {
@@ -34,6 +36,7 @@ export class TableScene {
     net.on.status = (st) => { this.status = st; this.app.invalidate(); };
     net.on.error = (msg, fatal) => { this.app.toast(msg, "bad", 3); if (fatal) this.leave(true); };
     net.on.info = (msg) => this.app.toast(msg, "info", 3);
+    net.on.closed = () => { this.app.toast("The owner closed the table", "info", 3.5); this.leave(true); };
     net.on.kicked = () => { this.app.toast("You were removed from the table", "bad", 3.5); this.leave(true); };
     net.on.down = async () => { await this.app.openModal({ title: "Connection lost", body: "The table can't be reached any more. Your seat is held for a while if you come back to the same link.", buttons: [{ label: "Back to the lobby", value: 1, style: "gold" }], default: 1 }); this.leave(true); };
     this.apply(this.pendingState);
@@ -47,6 +50,22 @@ export class TableScene {
     const go = () => { this.net.send({ t: "leave" }); this.app.leaveTable(); };
     if (!live) return go();
     this.app.openModal({ title: "Leave the table?", body: "You'll fold this hand and give up your seat.", buttons: [{ label: "Stay", value: 0 }, { label: "Leave", value: 1, style: "red" }], cancel: 0, default: 0 }).then((v) => { if (v) go(); });
+  }
+
+  async rename() {
+    const id = identity();
+    const n = await this.app.ask({ label: "Your name at the table", value: id.name });
+    if (!n) return;
+    id.name = n.replace(/[<>]/g, "").slice(0, 14); saveIdentity(id);
+    this.net.send({ t: "rename", name: id.name });
+  }
+  async closeTable() {
+    const v = await this.app.openModal({ title: "Close this table?", body: "Everyone is sent back to the lobby and the table is deleted.", buttons: [{ label: "Keep it", value: 0 }, { label: "Close it", value: 1, style: "red" }], cancel: 0, default: 0 });
+    if (v) this.net.send({ t: "close" });
+  }
+  async makeOwner(seat, name) {
+    const v = await this.app.openModal({ title: "Hand over the table?", body: `${name} becomes the owner and can change settings and remove players. You can't undo this.`, buttons: [{ label: "Cancel", value: 0 }, { label: "Make owner", value: 1, style: "gold" }], cancel: 0, default: 0 });
+    if (v) this.net.send({ t: "owner", seat });
   }
 
   // ------------------------------------------------------------ state in
@@ -147,7 +166,8 @@ export class TableScene {
   }
   onKey(k) {
     const s = this.s, o = s.hand?.opts, key = k.toLowerCase();
-    if (key === "escape") { this.leave(); return true; }
+    if (key === "escape") { if (this.panel) this.panel = null; else this.leave(); return true; }
+    if (this.panel) return false;
     if (!o || s.hand.cur !== s.you) return false;
     if (key === "f") { this.act("fold"); return true; }
     if (key === "c" || key === " " || key === "enter" && !o.canRaise) { this.act("call"); return true; }
@@ -172,6 +192,7 @@ export class TableScene {
     if (h?.phase === "done" && h.result) this.drawResult(ctx, t);
     this.drawLog(ctx, vx0, vy1, k);
     this.drawBar(ctx, k, vx0, vx1, vy1);
+    if (this.panel) this.panel.draw(ctx);
     if (this.status !== "open") {
       const txt = this.status === "down" ? "Connection lost" : "Reconnecting ...";
       panel(ctx, 800 - 130, 96, 260, 40, { r: 20, fill: "rgba(80,20,16,0.95)", border: "#f06e64" });
@@ -192,6 +213,7 @@ export class TableScene {
     a.text(sub, px - w / 2 + 20 + lw + 14, 40 * k + 1, { size: 13 * k, color: "#bfb494", align: "left", shadow: null });
     const [, , vx1] = a.view;
     button(a, { id: "invite", x: vx1 - 16 - 86 * k, y: 40 * k, w: 172 * k, h: 40 * k, label: "Invite", icon: "plus", style: "ghost", size: 15 * k, iconSize: 17 * k, fn: () => this.invite() });
+    button(a, { id: "settings", x: vx1 - 16 - 172 * k - 12 - 80 * k, y: 40 * k, w: 160 * k, h: 40 * k, label: "Settings", icon: "gear", style: "ghost", size: 15 * k, iconSize: 17 * k, fn: () => { this.panel = new TablePanel(this); a.invalidate(); } });
   }
 
   drawWaiting(ctx, k) {
@@ -294,15 +316,23 @@ export class TableScene {
     ctx.fillStyle = grad; ctx.fill(); ctx.shadowColor = "transparent";
     ctx.strokeStyle = won ? "#ffd25a" : turn ? "#ffe278" : me ? "rgba(233,196,106,0.75)" : "rgba(255,255,255,0.2)"; ctx.lineWidth = won || turn ? 2.6 : 1.6; ctx.stroke();
     ctx.restore();
-    const nameCol = me ? "#f6e3a8" : "#f4ecd8";
-    a.text(p.name + (p.bot ? "  · bot" : ""), x, y - 12, { size: 16, weight: "bold", color: nameCol, maxW: PLATE_W - 24, shadow: null });
-    a.text(p.chips > 0 ? fmt(p.chips) : p.inHand && p.allin ? "ALL IN" : "BUSTED", x, y + 14, { size: 17, weight: "bold", family: "num", color: p.chips > 0 ? "#f6e3a8" : "#f2a496", shadow: null });
+    const nameCol = me ? "#f6e3a8" : "#f4ecd8", tx = x + 26;
+    ctx.save(); if (folded || p.out) ctx.globalAlpha = 0.55;
+    drawAvatar(ctx, parse(p.avatar), x - PLATE_W / 2 + 2, y, 58, i === s.host ? "#e9c46a" : won ? "#ffd25a" : "rgba(255,255,255,0.35)");
+    ctx.restore();
+    if (i === s.host) {
+      const cx = x - PLATE_W / 2 + 2, cy = y - 38;   // a little crown for the table owner
+      ctx.beginPath(); ctx.moveTo(cx - 10, cy + 7); ctx.lineTo(cx - 12, cy - 5); ctx.lineTo(cx - 5, cy); ctx.lineTo(cx, cy - 8); ctx.lineTo(cx + 5, cy); ctx.lineTo(cx + 12, cy - 5); ctx.lineTo(cx + 10, cy + 7); ctx.closePath();
+      ctx.fillStyle = "#f2c94c"; ctx.fill(); ctx.strokeStyle = "#7a520e"; ctx.lineWidth = 1.3; ctx.stroke();
+    }
+    a.text(p.name + (p.bot ? "  · bot" : ""), tx, y - 12, { size: 16, weight: "bold", color: nameCol, maxW: PLATE_W - 70, shadow: null });
+    a.text(p.chips > 0 ? fmt(p.chips) : p.inHand && p.allin ? "ALL IN" : "BUSTED", tx, y + 14, { size: 17, weight: "bold", family: "num", color: p.chips > 0 ? "#f6e3a8" : "#f2a496", shadow: null });
     if (!p.connected) a.text("OFFLINE", x + PLATE_W / 2 - 8, y - PLATE_H / 2 - 9, { size: 11, weight: "bold", color: "#f06e64", align: "right", shadow: null });
     // dealer button
     if (s.button === i && s.started) {
-      const dx = r >= 4 ? PLATE_W / 2 + 22 : -PLATE_W / 2 - 22;
-      ctx.beginPath(); ctx.arc(x + dx, y - 4, 15, 0, 7); ctx.fillStyle = "#f4efe0"; ctx.fill(); ctx.strokeStyle = "#8c7a40"; ctx.lineWidth = 2; ctx.stroke();
-      a.text("D", x + dx, y - 3, { size: 16, weight: "bold", color: "#1c1c1c", shadow: null });
+      const dx = PLATE_W / 2 + 20;
+      ctx.beginPath(); ctx.arc(x + dx, y - 16, 15, 0, 7); ctx.fillStyle = "#f4efe0"; ctx.fill(); ctx.strokeStyle = "#8c7a40"; ctx.lineWidth = 2; ctx.stroke();
+      a.text("D", x + dx, y - 15, { size: 16, weight: "bold", color: "#1c1c1c", shadow: null });
     }
     // what they just did / what they hold
     let tag = "", col = "#e9c46a";
@@ -324,7 +354,7 @@ export class TableScene {
     }
     // the host can remove anyone else
     if (s.you >= 0 && s.you === s.host && i !== s.you) {
-      button(a, { id: "kick" + i, x: x + PLATE_W / 2 - 4, y: y - PLATE_H / 2 + 2, w: 26, h: 26, icon: "close", iconSize: 13, style: "dark", fn: () => this.net.send({ t: "kick", seat: i }) });
+      button(a, { id: "kick" + i, x: x + PLATE_W / 2 + 20, y: y + 18, w: 26, h: 26, icon: "close", iconSize: 13, style: "dark", fn: () => this.net.send({ t: "kick", seat: i }) });
     }
     void inHand;
   }
@@ -387,7 +417,8 @@ export class TableScene {
     if (s.you < 0) msg = "You're watching. Take an empty seat to play.";
     else if (!s.started) msg = s.you === s.host ? "Add players or bots, then press Start" : "Waiting for the host to start";
     else if (me?.chips === 0 && !(h && h.phase !== "done" && me.inHand)) msg = "You're out of chips";
-    else if (me?.out) msg = "You're sitting out";
+    else if (me?.out) msg = s.paused ? "You're sitting out, so the game is paused" : "You're sitting out";
+    else if (s.paused) msg = "Game paused, waiting for a player to come back";
     else if (!h || h.phase === "done") msg = h ? "Next hand coming up ..." : "Dealing soon ...";
     else if (!me?.inHand) msg = "You'll be dealt in next hand";
     else if (me.folded) msg = "You folded. Sit tight for the next hand";

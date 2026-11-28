@@ -208,4 +208,36 @@ for (const players of [2, 3, 4, 5, 6]) {
   }
 }
 
+// ------------------------------------------------------------------ settings, avatars, leaving, bots waiting for a human
+{
+  const t = table(["A", "B", "C"]);
+  eq(E.setCfg(t, { sb: 25, turnSecs: 60, botStyle: "wild" }), true);
+  eq([t.cfg.sb, t.cfg.bb, t.cfg.turnSecs, t.cfg.botStyle], [25, 50, 60, "wild"]);
+  eq(E.setCfg(t, { sb: 7, turnSecs: 1, stack: "lots", rebuys: "no" }), false, "values outside the allowed lists are ignored");
+  eq(E.cleanAvatar("1-2-3-4-5-0-1-2-3"), "1-2-3-4-5-0-1-2-3");
+  eq(E.cleanAvatar("9-2-3-4-5-0-1-2-3"), null); eq(E.cleanAvatar("x"), null); eq(E.cleanAvatar("1-2-3"), null);
+  ok(t.seats[0].avatar && E.cleanAvatar(t.seats[0].avatar), "everyone gets a valid avatar");
+}
+{
+  // leave mid-hand, then someone else can sit in that seat right away
+  const t = table(["A", "B", "C"]);
+  E.startHand(t, seeded(12));
+  E.removePlayer(t, 0);
+  eq(t.seats[0].gone, true);
+  eq(E.addPlayer(t, { id: "n", name: "New" }), 0, "a leaver's seat is free at once");
+  eq(t.seats[0].name, "New");
+  eq(total(t) >= 0, true);
+}
+{
+  const t = E.newTable("WAIT"); E.addPlayer(t, { id: "h", name: "Human", token: "x" }); E.addPlayer(t, { id: "b", name: "Bot", bot: true });
+  eq(E.hasActiveHuman(t, [0]), true);
+  eq(E.hasActiveHuman(t, []), false, "a disconnected human doesn't count");
+  t.seats[0].out = true;
+  eq(E.hasActiveHuman(t, [0]), false, "neither does one who's sitting out");
+  t.seats[0].out = false; t.seats[0].chips = 0;
+  eq(E.hasActiveHuman(t, [0]), false, "or one who's broke");
+  t.cfg.rebuys = false; eq(E.rebuy(t, 0), false, "no rebuys when the owner turned them off");
+  t.cfg.rebuys = true; eq(E.rebuy(t, 0), true);
+}
+
 console.log(`${n} poker engine assertions passed`);

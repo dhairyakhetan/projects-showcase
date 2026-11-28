@@ -179,6 +179,22 @@ next.config.ts                only to switch on experimental.globalNotFound
     empty room, and deletes a table 30 min after the last person leaves.
     `npm run test:poker` (evaluator, scripted side pots, and 6,000 bot hands checking
     chips are conserved) — run it after any engine edit.
+  - **Bots never play on alone.** A new hand is only dealt while a human is seated,
+    connected, not sitting out and has chips (`hasActiveHuman`); otherwise the table
+    sits paused (`view.paused`) and the bar says so. A player who leaves mid-hand is
+    folded and their seat is free again at once (it used to read "table is full").
+  - **Settings panel** (`panel.js`, the ⚙ Settings button; tabs Table / Players /
+    Avatar / Display). The Table tab is the owner's page: who started the table (the
+    owner, with a crown on their plate) and the rules — blinds, starting chips, turn
+    timer, bot speed, bot style, rebuys — which only the owner can change
+    (`setCfg` checks every value against `SETTING_CHOICES`; applies next hand). The
+    owner can hand the table over, remove players, or close it. Display (felt, card
+    back, four-colour deck, sound, volume, animation speed) is per person; the lobby's
+    "Playing as …" button opens the same Avatar/Display pages (`ProfileScene`).
+  - **Avatars** (`avatar.js`): nine numbers (head, skin, hair, hair colour, eyes, mouth,
+    body, shirt, background) drawn on the canvas — 13 million faces, stored as a string
+    like `1-3-2-0-4-1-2-5-0` in `poker-id` and on the seat. `LIMITS` there must match
+    `AVATAR_LIMITS` in `engine.js`. Bots get random ones.
   - Identity is a random token in `localStorage["poker-id"]` (with the name); reloading
     or reconnecting gives the same seat back. The URL `/poker?table=ABCD` is the invite
     link. Test locally: `npx wrangler dev` (port 8787) in `cloudflare/poker/` and open

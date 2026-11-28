@@ -5,7 +5,7 @@ import { Sound } from "/blackjack/js/sound.js";
 import { Assets } from "/blackjack/js/assets.js";
 import { Store } from "./store.js";
 import { Net, identity, saveIdentity, newCode } from "./net.js";
-import { LobbyScene } from "./lobby.js";
+import { LobbyScene, ProfileScene } from "./lobby.js";
 import { TableScene } from "./table.js";
 
 const $ = (id) => document.getElementById(id);
@@ -21,8 +21,14 @@ for (const f of assets.order) if (f[0].startsWith("felt_")) f[1] = `/poker/img/$
 const app = new App(canvas, store, sound, assets);
 window.PK = app;
 
-const SCENES = { lobby: LobbyScene, table: TableScene };
+const SCENES = { lobby: LobbyScene, profile: ProfileScene, table: TableScene };
 app.goto = (name, opts = {}) => app.setScene(SCENES[name], opts);
+// a felt colour you haven't used yet is fetched the first time you pick it
+app.ensureFelt = async (k) => {
+  const n = `felt_${k}`;
+  if (assets.img[n]) return;
+  try { assets.img[n] = await createImageBitmap(await (await fetch(`/poker/img/${n}.jpg`)).blob()); app.invalidate(); } catch { /* keeps the old felt */ }
+};
 app.quit = () => { store.save(); location.href = "/home"; };
 
 // ------------------------------------------------------------------ a text box over the canvas (real input, so phones get a keyboard)
