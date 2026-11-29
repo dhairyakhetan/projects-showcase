@@ -140,6 +140,13 @@ next.config.ts                experimental.globalNotFound + file tracing for /po
     button). Geometry (`this.geo`, `P_HANDS`) is set in `fit()`; the "turn your phone
     sideways" bar hides via `body.bj-portrait`. Landscape is unchanged. Checked at 390×780
     and 375×667, dealer and player.
+  - **Upright phones elsewhere** (29 Nov 2026): the **menu** has an upright layout
+    (`MenuScene.drawUpright`; the "turn sideways" bar is hidden on the menu via `body.bj-menu`).
+    **Offline Play** asks first: `landscape.js` → `landscapeFirst()` shows the `#turn` screen,
+    tries fullscreen + a landscape lock (Android), and carries on by itself once the phone is
+    sideways (cancel goes back). **Online play never asks** — on a phone it just uses the
+    upright layout (he said so). Popups in `core.js` now never exceed the window and stack
+    their buttons when they don't fit side by side (both games use this).
   - **Unlimited bet**: max bet can be "No limit" (up to the whole balance, HALF button).
     The chip rack is dynamic (`rackWindow` in `engine.js`): above $100k the $5 and $25 chips
     drop off and $10K / $50K appear on the right, and so on up; big chips are drawn
@@ -276,6 +283,10 @@ next.config.ts                experimental.globalNotFound + file tracing for /po
     fullscreen. `core.js` has one addition for this: `app.uiScale` overrides the modal and
     toast size (blackjack never sets it). Test with Playwright `isMobile + hasTouch` at
     844×390, 667×375, 740×360 and 932×430, and check desktop still looks the same.
+  - **Upright phones** (29 Nov 2026): the lobby, profile (avatar maker stacks: face and buttons,
+    then parts, then options) and How to play have upright layouts. Opening a table (create,
+    join, practice, an invite link) runs blackjack's `landscapeFirst()` first; at a table,
+    turning the phone upright shows the `#turn` cover (`body.in-game`), not elsewhere.
   - **Names are unique per table** (case and spacing ignored; bots' names are taken too).
     Joining, sitting or renaming with a taken name gets `{t:"nametaken"}`; the table scene
     asks for another name and retries, and cancelling leaves the table. The new name is

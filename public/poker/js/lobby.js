@@ -85,7 +85,27 @@ export class LobbyScene {
     items.forEach((it, i) => u.button({ id: "lob" + i, x: rx, y: top + bh / 2 + i * (bh + gap), w: bw, h: bh, label: it.label, icon: it.icon, style: it.style, size: i === 0 ? 17 : 15, iconSize: 18, fn: it.fn }));
   }
 
+  /** A phone held upright: title, you, then the buttons in one column. */
+  drawUpright(ctx) {
+    const a = this.app, u = ui(a), items = this.items(), nm = identity().name;
+    a.assets.background(ctx, a, "bg");
+    const bh = u.H < 640 ? 46 : 50, gap = u.H < 640 ? 8 : 10, all = [...items, { label: "Play blackjack instead", style: "felt", icon: "cards", fn: () => location.assign("/blackjack") }];
+    const block = all.length * bh + (all.length - 1) * gap, top = u.H - block - 20, bw = Math.min(320, u.W - 40), cx = u.W / 2;
+    const head = top - 10;
+    u.text("Texas Hold'em", cx, head * 0.2, { size: Math.min(38, u.W * 0.1), family: "display", weight: "bold", color: "#f2d07a", shadowOff: 3, maxW: u.W - 30 });
+    u.text("PLAY WITH FRIENDS · UP TO SIX", cx, head * 0.2 + 32, { size: 11, weight: "bold", family: "num", color: "#c9a85a", shadow: null });
+    const ch = Math.min(110, head * 0.3), sc = (ch * u.f) / 172, cy = head * 0.56, t = this.t;
+    [["AS", -1.5, -0.3], ["AH", -0.5, -0.1], ["KD", 0.5, 0.1], ["KS", 1.5, 0.3]].forEach(([c, k, rot], i) =>
+      a.assets.card(a.ctx, c, u.X(cx + k * ch * 0.42), u.Y(cy + Math.abs(k) * ch * 0.06) + Math.sin(t * 1.6 + i * 1.3) * 4 * u.f, { scale: sc, rot }));
+    const ry = head * 0.9;
+    u.avatar(parse(identity().avatar), cx - bw / 2 + 24, ry, 46, "rgba(233,196,106,0.9)");
+    u.button({ id: "lob-name", x: cx + 28, y: ry, w: bw - 56, h: 40, label: nm ? `Playing as ${nm}` : "Choose your name & face", style: "ghost", size: 13, fn: () => a.goto("profile") });
+    all.forEach((it, i) => u.button({ id: it.label === "Play blackjack instead" ? "lob-bj" : "lob" + i, x: cx, y: top + bh / 2 + i * (bh + gap), w: bw, h: bh, label: it.label, icon: it.icon, style: it.style, size: i === 0 ? 17 : 15, iconSize: 18, fn: it.fn }));
+  }
+
   draw(ctx) {
+    const c = this.app.canvas;
+    if (c.clientHeight > c.clientWidth && c.clientWidth < 700) return this.drawUpright(ctx);
     if (isPhone(this.app)) return this.drawCompact(ctx);
     const a = this.app, [vx0, , vx1, vy1] = a.view, k = a.touch ? 1.3 : 1;
     a.assets.background(ctx, a, "bg");
@@ -135,9 +155,11 @@ export class ProfileScene {
     a.assets.background(ctx, a, "bg");
     ctx.fillStyle = "rgba(0,0,0,0.55)"; ctx.fillRect(vx0, vy0, vx1 - vx0, vy1 - vy0);
     u.button({ id: "back", x: 56, y: 28, w: 100, h: 40, label: "Back", icon: "back", style: "ghost", size: 14, iconSize: 16, fn: () => a.goto("lobby") });
-    u.text("Your profile", u.W / 2, 28, { size: 22, weight: "bold", family: "display", color: "#f2d07a" });
-    [["avatar", "Avatar"], ["display", "Display"]].forEach(([id, label], i) => u.button({ id: "pt-" + id, x: u.W - 170 + i * 88, y: 28, w: 82, h: 40, label, style: this.tab === id ? "gold" : "dark", size: 13, fn: () => { this.tab = id; a.invalidate(); } }));
-    const x = 20, y = 62, w = u.W - 40, h = u.H - y - 8;
+    const narrow = u.W < 520;
+    u.text("Your profile", narrow ? u.W / 2 + 40 : u.W / 2, 28, { size: 22, weight: "bold", family: "display", color: "#f2d07a" });
+    // upright phones: the two tabs get their own row under the title
+    [["avatar", "Avatar"], ["display", "Display"]].forEach(([id, label], i) => u.button({ id: "pt-" + id, x: narrow ? u.W / 2 - 46 + i * 92 : u.W - 170 + i * 88, y: narrow ? 74 : 28, w: 86, h: 40, label, style: this.tab === id ? "gold" : "dark", size: 13, fn: () => { this.tab = id; a.invalidate(); } }));
+    const x = 20, y = narrow ? 108 : 62, w = u.W - 40, h = u.H - y - 8;
     u.panel(8, y - 6, u.W - 16, h + 12, { r: 14, fill: "rgba(14,16,19,0.95)", border: "rgba(233,196,106,0.6)", shadow: true });
     if (this.tab === "avatar") avatarPicker(u, x + 4, y + 6, w - 8, h - 12);
     else cDisplay(u, x + 4, y + 8, w - 8, h - 8, this);

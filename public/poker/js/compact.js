@@ -59,7 +59,9 @@ export function slider(u, { id, name, val, set, x, y, w }) {
 }
 
 export function displayTab(u, x, y, w, h, host) {
-  const app = u.app, st = app.store, s = st.settings, id = identity(), cw = (w - 20) / 2, rh = 66;
+  const app = u.app, st = app.store, s = st.settings, id = identity();
+  if (w < 480) return displayColumn(u, x, y, w, host);
+  const cw = (w - 20) / 2, rh = 66;
   const c1 = x, c2 = x + cw + 20;
   label(u, "YOUR NAME", c1, y);
   u.button({ id: "d-name", x: c1 + cw / 2, y: y + 28, w: cw, h: 40, label: id.name || "Choose a name", icon: "gear", style: "ghost", size: 14, iconSize: 16, fn: () => host.rename() });
@@ -135,4 +137,17 @@ export function compactPanel(u, sc, panelObj) {
   else if (panelObj.tab === "avatar") avatarPicker(u, x, y, cw, ch, (v) => sc.net.send({ t: "avatar", v }));
   else if (panelObj.tab === "rules") rulesView(u, x, y, cw, ch);
   else displayTab(u, x, y, cw, ch, { rename: () => sc.rename() });
+}
+
+/** Display options in one column, for a phone held upright. */
+function displayColumn(u, x, y, w, host) {
+  const app = u.app, st = app.store, s = st.settings, id = identity(), rh = 70;
+  label(u, "YOUR NAME", x, y);
+  u.button({ id: "d-name", x: x + w / 2, y: y + 28, w, h: 40, label: id.name || "Choose a name", icon: "gear", style: "ghost", size: 14, iconSize: 16, fn: () => host.rename() });
+  swatches(u, { id: "d-felt", name: "Table felt", colors: FELTS, val: s.felt, x, y: y + rh, w, set: (k) => { s.felt = k; app.ensureFelt?.(k); st.save(); } });
+  swatches(u, { id: "d-back", name: "Card back", colors: BACKS, val: s.card_back, x, y: y + rh * 2, w, set: (k) => { s.card_back = k; st.save(); } });
+  seg(u, { id: "d-4c", name: "Four-colour deck", opts: [[false, "Off"], [true, "On"]], val: !!s.four_color, x, y: y + rh * 3, w, set: (v) => { s.four_color = v; st.save(); } });
+  seg(u, { id: "d-snd", name: "Sound", opts: [[false, "On"], [true, "Off"]], val: !!s.muted, x, y: y + rh * 4, w, set: (v) => { s.muted = v; st.save(); } });
+  slider(u, { id: "d-vol", name: "Volume", val: s.volume, x, y: y + rh * 5, w, set: (v) => { s.volume = Math.round(v * 20) / 20; st.save(); app.invalidate(); } });
+  seg(u, { id: "d-anim", name: "Animation speed", opts: [["relaxed", "Relaxed"], ["normal", "Normal"], ["fast", "Fast"], ["turbo", "Turbo"]], val: s.anim_speed, x, y: y + rh * 6, w, set: (v) => { s.anim_speed = v; st.save(); } });
 }

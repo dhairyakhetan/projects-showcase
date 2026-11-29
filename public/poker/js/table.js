@@ -37,6 +37,7 @@ export class TableScene {
 
   start() {
     const net = this.net;
+    document.body.classList.add("in-game");
     net.on.state = (s) => this.apply(s);
     net.on.status = (st) => { this.status = st; this.app.invalidate(); };
     net.on.error = (msg, fatal) => { this.app.toast(msg, "bad", 3); if (fatal) this.leave(true); };
@@ -49,7 +50,7 @@ export class TableScene {
     net.on.down = async () => { await this.app.openModal({ title: "Connection lost", body: "The table can't be reached any more. Your seat is held for a while if you come back to the same link.", buttons: [{ label: "Back to the lobby", value: 1, style: "gold" }], default: 1 }); this.leave(true); };
     this.apply(this.pendingState);
   }
-  onDestroy() { this.alive = false; if (this.kept) this.app.keepAlive--; this.net.close(); }
+  onDestroy() { this.alive = false; if (this.kept) this.app.keepAlive--; this.net.close(); document.body.classList.remove("in-game"); }
 
   leave(now_ = false) {
     if (now_) return this.app.leaveTable();

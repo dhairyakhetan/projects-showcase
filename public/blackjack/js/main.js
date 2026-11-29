@@ -11,6 +11,7 @@ import { StatsScene } from "./stats.js";
 import { SettingsScene } from "./settings.js";
 import { OnlineScene } from "./online.js";
 import { Net, identity, saveIdentity, newCode, rememberTable } from "./net.js";
+import { landscapeFirst } from "./landscape.js";
 
 const $ = (id) => document.getElementById(id);
 const stage = $("stage"), canvas = $("game");
@@ -27,6 +28,7 @@ app.quit = () => { store.save(); location.href = "/home"; };
 
 /** Play: the walk-in (depending on settings), then the table. Waits for any artwork still on its way. */
 app.startPlay = async () => {
+  if (!(await landscapeFirst())) return;
   const s = store.settings, skip = s.intro === "never" || (s.intro === "session" && app.session.introSeen);
   const need = [`felt_${s.felt}`, "felt_green", ...(skip ? [] : ["intro", "intro_bg"])];
   if (need.some((n) => !assets.img[n])) app.toast("Setting up the table ...", "info", 2);
@@ -123,7 +125,11 @@ app.playOnline = async ({ code } = {}) => {
 };
 
 // ------------------------------------------------------------------ size
-const fit = () => app.resize(Math.max(1, stage.clientWidth), Math.max(1, stage.clientHeight));
+const fit = () => {
+  app.resize(Math.max(1, stage.clientWidth), Math.max(1, stage.clientHeight));
+  // popups and toasts at ~16 px on a narrow screen (online blackjack sets its own when upright)
+  if (!app.scene?.portrait) app.uiScale = stage.clientWidth < 700 && stage.clientHeight > stage.clientWidth ? 16 / (17 * ((app.S * stage.clientWidth) / app.W)) : undefined;
+};
 new ResizeObserver(fit).observe(stage);
 document.addEventListener("fullscreenchange", fit);
 fit();

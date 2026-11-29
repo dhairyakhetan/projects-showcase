@@ -8,6 +8,7 @@ import { Net, identity, saveIdentity, newCode } from "./net.js";
 import { LobbyScene, ProfileScene, RulesScene } from "./lobby.js";
 import { TableScene } from "./table.js";
 import { isPhone } from "./ui.js";
+import { landscapeFirst } from "/blackjack/js/landscape.js";
 
 const $ = (id) => document.getElementById(id);
 const stage = $("stage"), canvas = $("game");
@@ -67,6 +68,7 @@ app.playerName = async () => {
 app.openTable = async ({ code, create = false, stake = "low", bots = 0 }) => {
   const name = await app.playerName();
   if (!name) return;
+  if (!(await landscapeFirst())) return;
   app.toast(create ? "Setting up your table ..." : "Joining ...", "info", 6);
   for (let attempt = 0; attempt < 4; attempt++) {
     const room = create ? newCode() : code.toUpperCase();

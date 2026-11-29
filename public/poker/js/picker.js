@@ -11,6 +11,7 @@ export function avatarPicker(u, x, y, w, h, onChange) {
   const app = u.app, ctx = app.ctx, id = identity(), av = parse(id.avatar);
   const setId = (n) => { id.avatar = n; saveIdentity(id); onChange?.(n); app.invalidate(); };
   const compact = h < 400;
+  if (w < 520) return narrowPicker(u, x, y, w, h, av, id, setId);
 
   // preview column
   const lw = Math.min(w * 0.3, compact ? 190 : 270), cx = x + lw / 2;
@@ -28,8 +29,31 @@ export function avatarPicker(u, x, y, w, h, onChange) {
     if (Number.isInteger(n) && n >= 0 && n < COMBINATIONS) setId(n); else app.toast("That ID doesn't match a face", "bad");
   } });
 
+  partsAndOptions(u, av, setId, x + lw + (compact ? 14 : 28), y, x + w - (x + lw + (compact ? 14 : 28)), h, compact);
+}
+
+/** An upright phone: the face and its buttons on top, then the parts, then every option across the full width. */
+function narrowPicker(u, x, y, w, h, av, id, setId) {
+  const app = u.app, size = 92;
+  u.avatar(av, x + size / 2 + 4, y + size / 2 + 4, size, "rgba(233,196,106,0.95)");
+  const bx = x + size + 20, bw = w - size - 20;
+  u.text(`Face #${id.avatar.toLocaleString("en-US")}`, bx, y + 14, { size: 13, weight: "bold", family: "num", color: "#f6e3a8", align: "left", shadow: null });
+  u.button({ id: "av-shuffle", x: bx + bw / 2, y: y + 46, w: bw, h: 38, label: "Surprise me", icon: "undo", style: "gold", size: 14, iconSize: 15, fn: () => { app.sound.play("pop", 0.6); setId(random()); } });
+  u.button({ id: "av-id", x: bx + bw / 2, y: y + 88, w: bw, h: 36, label: "Use a face ID", style: "ghost", size: 12.5, fn: () => askId(app, id, setId) });
+  partsAndOptions(u, av, setId, x, y + size + 30, w, h - size - 30, true);
+}
+
+async function askId(app, id, setId) {
+  const v = await app.ask({ label: `Type a face ID (0 to ${(COMBINATIONS - 1).toLocaleString("en-US")}). Friends can share theirs.`, value: String(id.avatar), max: 10 });
+  if (v === null) return;
+  const n = Number(String(v).replace(/[,\s#]/g, ""));
+  if (Number.isInteger(n) && n >= 0 && n < COMBINATIONS) setId(n); else app.toast("That ID doesn't match a face", "bad");
+}
+
+function partsAndOptions(u, av, setId, gx, y, gw, h, compact) {
+  const app = u.app, ctx = app.ctx;
   // part names, wrapping onto a second line if they need to
-  const gx = x + lw + (compact ? 14 : 28), gw = x + w - gx, chipH = compact ? 32 : 38, fs = compact ? 12.5 : 14;
+  const chipH = compact ? 32 : 38, fs = compact ? 12.5 : 14;
   let rx = gx, ry = y + chipH / 2;
   PARTS.forEach(([name, part]) => {
     const cw = u.measure(name, { size: fs, weight: "bold" }) + (compact ? 22 : 30);

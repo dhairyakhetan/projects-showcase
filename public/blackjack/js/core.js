@@ -317,20 +317,26 @@ export class App {
     ctx.globalAlpha = a;
     ctx.fillStyle = "rgba(0,0,0,0.6)"; ctx.fillRect(vx0 - 10, vy0 - 10, vx1 - vx0 + 20, vy1 - vy0 + 20);
     this.hit({ id: "modal-bg", x: 800, y: 450, w: 8000, h: 6000, modal: true, pad: 0 });
-    const width = (m.width || 560) * k, bodyW = width - 70 * k, size = 17 * k;
+    // never wider than the window (a phone held upright), and buttons that won't fit side by side stack
+    const width = Math.min((m.width || 560) * k, vx1 - vx0 - 32 * k), bodyW = width - 70 * k, size = 17 * k;
     const bodyH = m.body ? this.paragraph(m.body, 0, -9999, bodyW, { size }) : 0;
     const extraH = m.extraH || 0;
-    const h = 70 * k + (m.body ? bodyH + 18 * k : 0) + extraH + 86 * k;
+    const btns = m.buttons, n = btns.length;
+    let bw = Math.min(220 * k, (width - 60 * k - (n - 1) * 16) / n);
+    const stack = n > 1 && btns.some((b) => this.measure(b.label, { size: 17 * k, weight: "bold" }) + 28 * k > bw);
+    if (stack) bw = width - 60 * k;
+    const block = stack ? n * 50 * k + (n - 1) * 12 * k : 50 * k;
+    const h = 70 * k + (m.body ? bodyH + 18 * k : 0) + extraH + 36 * k + block;
     const cy = m.cy ?? 450, top = cy - h / 2;
     panel(ctx, 800 - width / 2, top, width, h, { r: 18, fill: "rgba(16,18,22,0.97)", border: "rgba(233,196,106,0.7)", shadow: true });
     this.text(m.title, 800, top + 40 * k, { size: 24 * k, weight: "bold", family: "display", color: "#f2d07a" });
     let y = top + 70 * k;
     if (m.body) { ctx.textAlign = "center"; this.paragraph(m.body, 800, y, bodyW, { size, color: "#ece4d2", align: "center" }); y += bodyH + 18 * k; }
     m.extra?.(800, y, width);
-    const btns = m.buttons, n = btns.length, bw = Math.min(220 * k, (width - 60 * k - (n - 1) * 16) / n);
-    const x0 = 800 - (n * bw + (n - 1) * 16) / 2 + bw / 2, by = top + h - 48 * k;
+    const x0 = 800 - (n * bw + (n - 1) * 16) / 2 + bw / 2, by = top + h - 23 * k - block + 25 * k;
     btns.forEach((b, i) => {
-      button(this, { id: "modal-" + i, x: x0 + i * (bw + 16), y: by, w: bw, h: 50 * k, label: b.label, style: b.style || "dark", size: 17 * k, modal: true, fn: () => this.closeModal(b.value) });
+      const bx = stack ? 800 : x0 + i * (bw + 16), byi = stack ? by + i * 62 * k : by;
+      button(this, { id: "modal-" + i, x: bx, y: byi, w: bw, h: 50 * k, label: b.label, style: b.style || "dark", size: 17 * k, modal: true, fn: () => this.closeModal(b.value) });
     });
     ctx.restore();
   }

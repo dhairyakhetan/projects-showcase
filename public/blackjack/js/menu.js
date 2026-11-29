@@ -8,12 +8,13 @@ export class MenuScene {
   start() {
     const a = this.app, st = a.store;
     a.keepAlive++;
+    document.body.classList.add("bj-menu");
     if (st.firstRun && !a.session.welcomed) {
       a.session.welcomed = true;
       a.toast(`Welcome! You start with ${fmtMoney(st.bankroll)}`, "gold", 3);
     }
   }
-  onDestroy() { this.app.keepAlive--; this.alive = false; }
+  onDestroy() { this.app.keepAlive--; this.alive = false; document.body.classList.remove("bj-menu"); }
   update(dt) { this.t += dt; }
 
   items() {
@@ -42,7 +43,29 @@ export class MenuScene {
     return false;
   }
 
+  /** A phone held upright: the same menu, stacked, sized in real pixels. */
+  drawUpright(ctx) {
+    const a = this.app, st = a.store, [vx0, vy0, vx1, vy1] = a.view, W = a.canvas.clientWidth || 1, u = (vx1 - vx0) / W, H = (vy1 - vy0) / u;
+    const X = (x) => vx0 + x * u, Y = (y) => vy0 + y * u, bob = (i) => Math.sin(this.t * 1.6 + i * 1.3) * 4 * u;
+    a.assets.background(ctx, a, "bg");
+    const items = this.items(), bh = H < 640 ? 46 : 52, gap = H < 640 ? 8 : 10, block = items.length * bh + (items.length - 1) * gap;
+    const btnTop = H - block - 22, hero = btnTop - 8, cx = W / 2;
+    a.assets.logo(ctx, X(cx), Y(hero * 0.13), Math.min(64, hero * 0.14) * u);
+    const cardH = Math.min(118, hero * 0.34), sc = (cardH * u) / 172;
+    a.assets.card(ctx, "AS", X(cx - cardH * 0.36), Y(hero * 0.45) + bob(0), { scale: sc, rot: 0.17 });
+    a.assets.card(ctx, "KH", X(cx + cardH * 0.36), Y(hero * 0.44) + bob(1), { scale: sc, rot: -0.157 });
+    if (hero > 330) [[50000, -56], [2500, 0], [10000, 56]].forEach(([d, dx]) => a.assets.chip(ctx, d, X(cx + dx), Y(hero * 0.7), 40 * u));
+    const pw = Math.min(300, W - 40), ph = 42, py = hero * (hero > 330 ? 0.86 : 0.78);
+    panel(ctx, X(cx - pw / 2), Y(py - ph / 2), pw * u, ph * u, { r: 21 * u, fill: "rgba(12,12,16,0.87)", border: "rgba(233,196,106,0.8)" });
+    a.text(`Balance  ${fmtMoney(st.bankroll)}`, X(cx), Y(py + 1), { size: 17 * u, weight: "bold", family: "num", color: "#f6e3a8", maxW: (pw - 20) * u });
+    items.forEach((it, i) => {
+      const y = btnTop + bh / 2 + i * (bh + gap);
+      button(a, { id: "menu" + i, x: X(cx), y: Y(y), w: Math.min(320, W - 40) * u, h: bh * u, label: it.label, icon: it.icon, style: it.style, size: (i === 0 ? 19 : 16) * u, iconSize: (i === 0 ? 21 : 18) * u, fn: it.fn });
+    });
+  }
+
   draw(ctx) {
+    if ((this.app.canvas.clientWidth || 1) < 700 && this.app.canvas.clientHeight > this.app.canvas.clientWidth) return this.drawUpright(ctx);
     const a = this.app, st = a.store, [vx0, vy0, vx1, vy1] = a.view, k = a.touch ? 1.3 : 1;
     a.assets.background(ctx, a, "bg");
     // left column: logo, tagline, buttons — centred as a group on x = 470
