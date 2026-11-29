@@ -9,6 +9,8 @@ import { IntroScene } from "./intro.js";
 import { TableScene } from "./table.js";
 import { StatsScene } from "./stats.js";
 import { SettingsScene } from "./settings.js";
+import { OnlineScene } from "./online.js";
+import { Net, identity, saveIdentity, newCode, rememberTable } from "./net.js";
 
 const $ = (id) => document.getElementById(id);
 const stage = $("stage"), canvas = $("game");
@@ -19,7 +21,7 @@ const assets = new Assets(store.settings.felt);
 const app = new App(canvas, store, sound, assets);
 window.BJ = app;                                    // handy in the console and for tests
 
-const SCENES = { menu: MenuScene, intro: IntroScene, table: TableScene, stats: StatsScene, settings: SettingsScene };
+const SCENES = { menu: MenuScene, intro: IntroScene, table: TableScene, stats: StatsScene, settings: SettingsScene, online: OnlineScene };
 app.goto = (name, opts = {}) => app.setScene(SCENES[name], opts);
 app.quit = () => { store.save(); location.href = "/home"; };
 
@@ -30,6 +32,94 @@ app.startPlay = async () => {
   if (need.some((n) => !assets.img[n])) app.toast("Setting up the table ...", "info", 2);
   await Promise.all(need.map((n) => assets.ready(n)));
   app.goto(skip ? "table" : "intro");
+};
+
+// ------------------------------------------------------------------ a text box over the canvas (a real input, so phones get a keyboard)
+app.ask = ({ label, value = "", max = 14, upper = false }) => new Promise((resolve) => {
+  const box = $("ask"), input = $("aski"), form = $("askf");
+  $("askl").textContent = label; input.maxLength = max; input.value = value;
+  input.style.textTransform = upper ? "uppercase" : "none";
+  box.hidden = false; app.locked = true;
+  setTimeout(() => { input.focus(); input.select(); }, 30);
+  const done = (v) => { box.hidden = true; form.onsubmit = null; $("askx").onclick = null; box.onkeydown = null; canvas.focus(); resolve(v); };
+  form.onsubmit = (e) => { e.preventDefault(); done(input.value.trim() || null); };
+  $("askx").onclick = () => done(null);
+  box.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Escape") done(null); };
+});
+
+app.playerName = async () => {
+  const id = identity();
+  if (id.name) return id.name;
+  const n = await app.ask({ label: "What should the table call you?", value: "" });
+  if (!n) return null;
+  id.name = n.replace(/[<>]/g, "").slice(0, 14); saveIdentity(id);
+  return id.name;
+};
+
+// ------------------------------------------------------------------ play online: pick a side, then make a table or join one
+const waitFor = (net) => new Promise((resolve) => {
+  const timer = setTimeout(() => resolve({ err: "Can't reach the online server right now" }), 8000);
+  net.on.state = (state) => { clearTimeout(timer); resolve({ state }); };
+  net.on.taken = (taken) => { clearTimeout(timer); resolve({ taken }); };
+  net.on.error = (msg, fatal) => { if (fatal) { clearTimeout(timer); resolve({ err: msg, collide: /taken/.test(msg) }); } };
+});
+
+app.playOnline = async ({ code } = {}) => {
+  const mine = identity().last;
+  let role = code && mine && mine.room === code ? mine.role : null;                 // reloaded, or the same invite again: straight back to your seat
+  if (!role) role = await app.openModal({ title: "Play online", width: 700, cancel: null,
+    body: "Two people, one table, no bots. The dealer runs the table and the player bets and plays. Which side are you?",
+    buttons: [{ label: "Dealer", value: "dealer", style: "gold" }, { label: "Player", value: "player", style: "gold" }, { label: "Cancel", value: null, style: "dark" }] });
+  if (!role) return;
+  let create = false, stake = "mid";
+  if (!code) {
+    const how = await app.openModal({ title: role === "dealer" ? "You're the dealer" : "You're the player", width: 700, cancel: null,
+      body: "Start a new table, or join the one your friend made?",
+      buttons: [{ label: "Create a table", value: "create", style: "gold" }, { label: "Join with a code", value: "join", style: "dark" }, { label: "Back", value: null, style: "dark" }] });
+    if (!how) return;
+    if (how === "join") {
+      const c = await app.ask({ label: "Table code, four letters like MOKA. Read it off your friend's screen.", max: 4, upper: true });
+      if (!c) return;
+      if (!/^[a-z]{4}$/i.test(c)) { app.toast("A table code is four letters", "bad"); return; }
+      code = c.toUpperCase();
+    } else {
+      create = true;
+      stake = await app.openModal({ title: "Starting chips", width: 760, cancel: null,
+        body: "What the player starts with. The dealer is the house, so only the player has chips to lose.",
+        buttons: [{ label: "$10,000", value: "low", style: "dark" }, { label: "$100,000", value: "mid", style: "gold" }, { label: "$1,000,000", value: "high", style: "dark" }, { label: "Cancel", value: null, style: "dark" }] });
+      if (!stake) return;
+    }
+  }
+  const name = await app.playerName();
+  if (!name) return;
+  app.toast(create ? "Setting up your table ..." : "Joining ...", "info", 6);
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const room = create ? newCode() : code.toUpperCase();
+    const net = new Net(room, { create, role, stake, name, rules: store.rules().toDict() });
+    let r = await waitFor(net);
+    if (r.taken) {                                            // that seat has someone in it
+      const free = r.taken.free[0];
+      if (!free) { net.close(); app.toast("That table already has a dealer and a player", "bad", 3.5); return; }
+      const yes = await app.openModal({ title: `The ${role} seat is taken`, width: 700, cancel: false, body: `Someone is already the ${role} at this table. Play as the ${free} instead?`,
+        buttons: [{ label: `Be the ${free}`, value: true, style: "gold" }, { label: "Cancel", value: false, style: "dark" }] });
+      if (!yes) { net.close(); return; }
+      role = free;
+      const next = waitFor(net);
+      net.rehello({ role });
+      r = await next;
+    }
+    if (r.err) {
+      net.close();
+      if (r.collide && create && attempt < 3) continue;
+      app.toast(r.err, "bad", 3.5);
+      return;
+    }
+    app.toasts = [];
+    rememberTable(room, r.state.role);
+    history.replaceState(null, "", `/blackjack?table=${room}`);
+    app.goto("online", { net, state: r.state });
+    return;
+  }
 };
 
 // ------------------------------------------------------------------ size
@@ -51,6 +141,8 @@ const open = () => {
   opened = true;
   $("loading").classList.add("done");
   app.goto("menu");
+  const invite = new URLSearchParams(location.search).get("table");        // an invite link: /blackjack?table=MOKA
+  if (/^[a-z]{4}$/i.test(invite || "")) app.playOnline({ code: invite.toUpperCase() });
 };
 const { all } = assets.load((p) => { real = p; });
 all.then(() => { real = 1; registerWorker(); });

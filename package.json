@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "test:worker": "node cloudflare/worker.test.mjs",
-    "test:poker": "node cloudflare/poker/engine.test.mjs"
+    "test:poker": "node cloudflare/poker/engine.test.mjs",
+    "test:blackjack-online": "node cloudflare/blackjack/online.test.mjs"
   },
   "dependencies": {
     "framer-motion": "^11.15.0",

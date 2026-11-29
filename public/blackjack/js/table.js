@@ -2,19 +2,21 @@
 // the HUD. The felt, cards and chips live in the 1600x900 design space; the HUD
 // is laid out from the visible window so it stays balanced on any screen.
 import { ease, Cancelled, roundRect, panel, button } from "./core.js";
-import { Round, Shoe, Wallet, totalText, fmtMoney, chipBreakdown } from "./engine.js";
+import { Round, Shoe, Wallet, totalText, fmtMoney, chipBreakdown, rackWindow, CHIP_LADDER, CHIP_LADDER_DESC, NO_LIMIT } from "./engine.js";
 import { Strategy, explain, ACTION_LABEL } from "./strategy.js";
 import { Rig } from "./luck.js";
 
 const DEALER_Y = 205, PLAYER_Y = 590, BET_Y = 728, INS = [800, 430], CARD_H = 151, CHIP_D = 60;
 const SHOE = [1396, 138], DISCARD = [160, 132];
+/** Where things sit. The online dealer's screen swaps these for a mirrored set (online.js). */
+export const GEO = { dealerY: DEALER_Y, playerY: PLAYER_Y, betY: BET_Y, shoe: SHOE, discard: DISCARD, s: 1 };
 const HAND_X = { 1: [800], 2: [588, 1012], 3: [448, 800, 1152], 4: [334, 645, 955, 1266] };
 const ACTION_INFO = {
   hit: ["Hit", "green", "plus", "h"], stand: ["Stand", "red", "stand", "s"], double: ["Double", "amber", "double", "d"],
   split: ["Split", "purple", "split", "p"], surrender: ["Surrender", "slate", "flag", "r"],
 };
 const ACTIONS = ["hit", "stand", "double", "split", "surrender"];
-const RESULT = {
+export const RESULT = {
   blackjack: ["BLACKJACK", "#ffcd50"], win: ["WIN", "#6ed282"], push: ["PUSH", "#c9c2ae"], lose: ["LOSE", "#f06e64"],
   bust: ["BUST", "#f06e64"], surrender: ["SURRENDER", "#aab4c4"], even_money: ["EVEN MONEY", "#6ed282"],
 };
@@ -28,6 +30,7 @@ export class TableScene {
     this.wallet = new Wallet(st.bankroll);
     const key = `${this.rules.decks}/${this.rules.penetration}`;
     if (!sess.shoe || sess.shoeKey !== key) { sess.shoe = new Shoe(this.rules.decks, this.rules.penetration); sess.shoeKey = key; sess.rc = 0; sess.discards = 0; sess.freshShoe = true; }
+    this.geo = GEO;
     this.shoe = sess.shoe;
     this.shoe.rig = null;
     this.pending = 0; this.betChips = [];
@@ -85,10 +88,13 @@ export class TableScene {
     x += 120 * k + g; out.dealX = x + 98 * k;
     return out;
   }
+  /** Six chips that follow the balance (engine.js rackWindow); a table limit can still hide the big ones. */
   rackDenoms() {
-    const all = [100, 500, 2500, 10000, 50000, 100000, 500000].filter((d) => d <= this.rules.max_bet);
-    return all.length > 6 ? all.slice(-6) : all;
+    const win = rackWindow(this.wallet.balance).filter((d) => d <= this.rules.max_bet);
+    return win.length >= 3 ? win : CHIP_LADDER.filter((d) => d <= this.rules.max_bet).slice(-6);
   }
+  get unlimited() { return this.rules.max_bet >= NO_LIMIT / 2; }
+  halfAmount() { return Math.floor(this.cap / 2 / 100) * 100; }
   rackX(i, h) { return this.row(h).chip0 + (i + 0.5) * 70 * h.k; }
 
   cardXY(cx, y, i, n, multi) { const step = n > 2 && multi ? 30 : 42; return [cx + (i - (n - 1) / 2) * step, y]; }
@@ -138,10 +144,12 @@ export class TableScene {
     this.app.sound.play("chips_stack", big ? 1 : 0.8);
     this.syncBalance();
   }
+  dealLabel(direct) { return direct ? "REBET & DEAL" : "DEAL"; }
   rebetAmount() { return Math.floor(Math.min(this.app.store.lastBet, this.cap) / 100) * 100; }
   onRebet() { if (this.phase === "betting") this.setBet(this.rebetAmount()); }
   onMax() {
     if (this.phase !== "betting") return;
+    if (this.unlimited) { this.setBet(this.halfAmount()); return; }          // no table limit: half your balance
     if (this.wallet.balance < this.rules.max_bet) { this.app.sound.play("deny"); this.app.toast("Not enough chips for the table maximum - try ALL IN", "bad", 1.6); return; }
     this.setBet(this.rules.max_bet);
   }
@@ -177,7 +185,7 @@ export class TableScene {
     this.run(async () => {
       await Promise.all(cards.map(async (c, i) => {
         await this.app.wait(0.025 * i, "ui");
-        await this.moveTo(c, DISCARD[0], DISCARD[1], 0.38, ease.inOutCubic);
+        await this.moveTo(c, this.geo.discard[0], this.geo.discard[1], 0.38, ease.inOutCubic);
         c.flip = 0; c.faceUp = false;
         this.remove(c);
       }));
@@ -195,8 +203,8 @@ export class TableScene {
     s0.discards = 0; s0.rc = 0;
     const burn = this.shoe.burn();
     s0.rc += burn.hilo;
-    const c = this.newCard(burn, SHOE[0], SHOE[1], false);
-    await this.moveTo(c, DISCARD[0], DISCARD[1], 0.35);
+    const c = this.newCard(burn, this.geo.shoe[0], this.geo.shoe[1], false);
+    await this.moveTo(c, this.geo.discard[0], this.geo.discard[1], 0.35);
     this.remove(c);
     s0.discards = 1;
   }
@@ -276,7 +284,7 @@ export class TableScene {
 
   relayout(isDealer, i, except = null, dur = 0.18) {
     const g = isDealer ? this.dealer : this.hands[i], n = g.cards.length;
-    const cx = isDealer ? 800 : this.handCenters()[i], y = isDealer ? DEALER_Y : PLAYER_Y;
+    const cx = isDealer ? 800 : this.handCenters()[i], y = isDealer ? this.geo.dealerY : this.geo.playerY;
     g.cards.forEach((s, k) => {
       if (s === except) return;
       const [tx, ty] = this.cardXY(cx, y, k, n, !isDealer && this.hands.length > 2);
@@ -287,10 +295,10 @@ export class TableScene {
 
   async dealCard(e) {
     const a = this.app, isDealer = e.to === "dealer", g = this.group(e);
-    const s = this.newCard(e.card, SHOE[0], SHOE[1], false, { scale: 0.8, rotated: !!e.rotated });
+    const s = this.newCard(e.card, this.geo.shoe[0], this.geo.shoe[1], false, { scale: 0.8, rotated: !!e.rotated });
     g.cards.push(s);
     this.relayout(isDealer, e.hand, s);
-    const n = g.cards.length, cx = isDealer ? 800 : this.handCenters()[e.hand], y = isDealer ? DEALER_Y : PLAYER_Y;
+    const n = g.cards.length, cx = isDealer ? 800 : this.handCenters()[e.hand], y = isDealer ? this.geo.dealerY : this.geo.playerY;
     const [tx, ty] = this.cardXY(cx, y, n - 1, n, !isDealer && this.hands.length > 2);
     a.sound.play("card_deal", 0.8, 0.03);
     const x0 = s.x, y0 = s.y;
@@ -382,7 +390,7 @@ export class TableScene {
       const h = this.hands[i];
       if (!h) continue;
       h.showStack = false;
-      const f = { t: "stack", amount: bet, x: this.handCenters()[i], y: BET_Y, z: 9000 };
+      const f = { t: "stack", amount: bet, x: this.handCenters()[i], y: this.geo.betY, z: 9000 };
       this.sprites.push(f);
       const toBalance = payout > 0;
       flights.push(this.run(async () => { await this.moveTo(f, toBalance ? 250 : 800, toBalance ? h0.vy0 + 40 : 30, 0.5, ease.inOutCubic, "ui"); this.remove(f); }));
@@ -507,9 +515,9 @@ export class TableScene {
     const a = this.app, s = a.store.settings;
     a.assets.felt(ctx, a, s.felt, this.feltLines());
     this.drawDiscard(ctx);
-    if (!this.hands.length && this.pending) this.drawStack(ctx, this.pending, 800, BET_Y, true);
+    if (!this.hands.length && this.pending) this.drawStack(ctx, this.pending, 800, this.geo.betY, true);
     const centers = this.hands.length ? this.handCenters() : [];
-    this.hands.forEach((h, i) => { if (h.showStack !== false && h.bet) this.drawStack(ctx, h.bet, centers[i], BET_Y, true); });
+    this.hands.forEach((h, i) => { if (h.showStack !== false && h.bet) this.drawStack(ctx, h.bet, centers[i], this.geo.betY, true); });
     if (this.insAmount) this.drawStack(ctx, this.insAmount, INS[0], INS[1], true);
     this.drawBadges(ctx, centers);
     const list = [...this.sprites].sort((p, q) => p.z - q.z);
@@ -522,7 +530,7 @@ export class TableScene {
 
   drawDiscard(ctx) {
     const n = Math.min(14, Math.floor(((this.app.session.discards || 0) + 5) / 6)), a = this.app, back = a.store.settings.card_back;
-    for (let k = 0; k < n; k++) a.assets.card(ctx, "BACK", DISCARD[0] + (k % 2) * 0.6, DISCARD[1] - k * 1.3, { back, flip: 0, scale: 0.9, rot: -0.12 });
+    for (let k = 0; k < n; k++) a.assets.card(ctx, "BACK", this.geo.discard[0] + (k % 2) * 0.6, this.geo.discard[1] - k * 1.3, { back, flip: 0, scale: 0.9, rot: -0.12 });
   }
 
   drawSprite(ctx, sp) {
@@ -540,7 +548,7 @@ export class TableScene {
 
   drawStack(ctx, amount, x, y, label) {
     if (amount <= 0) return;
-    const a = this.app, chips = chipBreakdown(amount, [500000, 100000, 50000, 10000, 2500, 500, 100]).slice(0, 18);
+    const a = this.app, chips = chipBreakdown(amount, CHIP_LADDER_DESC).slice(0, 18);
     chips.reverse().forEach((d, i) => a.assets.chip(ctx, d, x, y - i * 4.5, CHIP_D));
     if (label) {
       const t = fmtMoney(amount), w = a.measure(t, { size: 15, weight: "bold" }) + 22;
@@ -561,26 +569,26 @@ export class TableScene {
   drawBadges(ctx, centers) {
     const a = this.app, show = a.store.settings.show_totals;
     if (show) {
-      const dc = this.dealer.cards.filter((s) => s.faceUp);
+      const dc = this.dealer.cards.filter((s) => s.faceUp || s.peek);                 // `peek`: the online dealer's own hole card
       if (dc.length) {
         const t = totalText(dc.map((s) => s.card)), bust = handTotalOf(dc) > 21;
-        this.drawBadge(ctx, this.dealer.cards.length === 2 && !this.dealer.cards[1].faceUp ? String(dc[0].card.value === 1 ? "A" : dc[0].card.value) : bust ? `BUST ${handTotalOf(dc)}` : t, 800, DEALER_Y + CARD_H / 2 + 24, bust ? "#f06e64" : "#fff", false);
+        this.drawBadge(ctx, this.dealer.cards.length === 2 && !this.dealer.cards[1].faceUp && !this.dealer.cards[1].peek ? String(dc[0].card.value === 1 ? "A" : dc[0].card.value) : bust ? `BUST ${handTotalOf(dc)}` : t, 800, this.geo.dealerY + this.geo.s * (CARD_H / 2 + 24), bust ? "#f06e64" : "#fff", false);
       }
     }
     this.hands.forEach((h, i) => {
-      const cx = centers[i], y = PLAYER_Y - CARD_H / 2 - 24;
+      const cx = centers[i], gs = this.geo.s, y = this.geo.playerY - gs * (CARD_H / 2 + 24);
       if (show && h.cards.length) {
         const cs = h.cards.filter((s) => s.faceUp || s.flip > 0.6).map((s) => s.card), tot = handTotalOf(h.cards.map((s) => ({ card: s.card })));
         if (cs.length === h.cards.length) this.drawBadge(ctx, tot > 21 ? `BUST ${tot}` : totalText(cs), cx, y, tot > 21 ? "#f06e64" : tot === 21 ? "#ffd25a" : "#fff", i === this.activeHand && this.phase === "player");
       }
       if (h.result) {
-        const w = a.measure(h.result.label, { size: 22, weight: "bold" }) + 34, ry = y - 40;
+        const w = a.measure(h.result.label, { size: 22, weight: "bold" }) + 34, ry = y - gs * 40;
         roundRect(ctx, cx - w / 2, ry - 17, w, 34, 17); ctx.fillStyle = "rgba(10,12,14,0.94)"; ctx.fill();
         ctx.strokeStyle = h.result.color; ctx.lineWidth = 1.8; ctx.stroke();
         a.text(h.result.label, cx, ry + 1, { size: 22, weight: "bold", color: h.result.color, shadow: null });
       }
       if (this.phase === "player" && i === this.activeHand && this.hands.length > 1) {
-        ctx.fillStyle = "#e9c46a"; ctx.beginPath(); ctx.moveTo(cx - 10, y - 34); ctx.lineTo(cx + 10, y - 34); ctx.lineTo(cx, y - 22); ctx.fill();
+        ctx.fillStyle = "#e9c46a"; ctx.beginPath(); ctx.moveTo(cx - 10, y - gs * 34); ctx.lineTo(cx + 10, y - gs * 34); ctx.lineTo(cx, y - gs * 22); ctx.fill();
       }
     });
   }
@@ -595,7 +603,7 @@ export class TableScene {
   drawCount(ctx) {
     if (!this.app.store.settings.show_count) return;
     const rc = this.app.session.rc || 0, tc = rc / this.shoe.decksRemaining;
-    this.app.text(`Running ${rc > 0 ? "+" : ""}${rc}  ·  True ${tc > 0 ? "+" : ""}${tc.toFixed(1)}`, SHOE[0] + 44, SHOE[1] + 92, { size: 14, family: "num", color: "#d8cfb8" });
+    this.app.text(`Running ${rc > 0 ? "+" : ""}${rc}  ·  True ${tc > 0 ? "+" : ""}${tc.toFixed(1)}`, this.geo.shoe[0] + 44, this.geo.shoe[1] + 92, { size: 14, family: "num", color: "#d8cfb8" });
   }
 
   // ------------------------------------------------------------ HUD
@@ -634,7 +642,9 @@ export class TableScene {
 
   drawBetRow(ctx, h) {
     const a = this.app, k = h.k, y = h.rowY, row = this.row(h), r = this.rules, bal = this.wallet.balance, cap = this.cap;
-    button(a, { id: "max", x: row.maxX, y: y - 20 * k, w: 128 * k, h: 34 * k, label: "MAX BET", style: "amber", size: 13 * k, keycap: "M", keycapSide: "right", enabled: bal >= r.max_bet && this.pending !== r.max_bet, disabledTip: bal < r.max_bet ? "Not enough chips for the table maximum" : "Already at the table maximum", fn: () => this.onMax() });
+    const half = this.halfAmount();
+    if (this.unlimited) button(a, { id: "max", x: row.maxX, y: y - 20 * k, w: 128 * k, h: 34 * k, label: "HALF", style: "amber", size: 13 * k, keycap: "M", keycapSide: "right", enabled: half >= r.min_bet && this.pending !== half, disabledTip: "Not enough chips", fn: () => this.onMax() });
+    else button(a, { id: "max", x: row.maxX, y: y - 20 * k, w: 128 * k, h: 34 * k, label: "MAX BET", style: "amber", size: 13 * k, keycap: "M", keycapSide: "right", enabled: bal >= r.max_bet && this.pending !== r.max_bet, disabledTip: bal < r.max_bet ? "Not enough chips for the table maximum" : "Already at the table maximum", fn: () => this.onMax() });
     const allin = this.allInAmount();
     button(a, { id: "allin", x: row.maxX, y: y + 20 * k, w: 128 * k, h: 34 * k, label: "ALL IN", style: "red", size: 13 * k, keycap: "A", keycapSide: "right", enabled: allin >= r.min_bet && this.pending !== allin, disabledTip: "Not enough chips", fn: () => this.onAllIn() });
     this.rackDenoms().forEach((d, i) => {
@@ -651,7 +661,7 @@ export class TableScene {
     const rb = this.rebetAmount();
     button(a, { id: "rebet", x: row.rebetX, y, w: 120 * k, h: 46 * k, label: "Rebet", icon: "rebet", style: "dark", size: 15 * k, iconSize: 18 * k, keycap: "R", enabled: rb >= r.min_bet && rb !== this.pending, disabledTip: "No previous bet", fn: () => this.onRebet() });
     const direct = this.pending === 0 && rb >= r.min_bet;
-    button(a, { id: "deal", x: row.dealX, y, w: 196 * k, h: 58 * k, label: direct ? "REBET & DEAL" : "DEAL", icon: direct ? null : "cards", style: "gold", size: (direct ? 17 : 21) * k, iconSize: 22 * k, keycap: "Space", enabled: direct || this.pending >= r.min_bet, disabledTip: `Minimum bet is ${fmtMoney(r.min_bet)}`, fn: () => this.onDeal() });
+    button(a, { id: "deal", x: row.dealX, y, w: 196 * k, h: 58 * k, label: this.dealLabel(direct), icon: direct ? null : "cards", style: "gold", size: (direct ? 17 : 21) * k, iconSize: 22 * k, keycap: "Space", enabled: direct || this.pending >= r.min_bet, disabledTip: `Minimum bet is ${fmtMoney(r.min_bet)}`, fn: () => this.onDeal() });
   }
 
   drawActionRow(ctx, h) {

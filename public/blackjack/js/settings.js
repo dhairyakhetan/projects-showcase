@@ -2,7 +2,7 @@
 // Rows are laid out from a list, so the same code gives two columns on a wide
 // screen and one scrolling column on a phone.
 import { button, panel, roundRect } from "./core.js";
-import { Rules, fmtMoney } from "./engine.js";
+import { Rules, fmtMoney, NO_LIMIT } from "./engine.js";
 import { PRESETS } from "./store.js";
 import { pageHeader } from "./stats.js";
 
@@ -55,7 +55,7 @@ export class SettingsScene {
       { label: "Double down on", sub: "", ...seg("dbl", [["any", "Any 2"], ["9-11", "9 – 11"], ["10-11", "10 – 11"]], r.double_on, (v) => this.setRule("double_on", v)) },
       { label: "Minimum bet", sub: "", ...seg("min", [[500, "$5"], [1000, "$10"], [2500, "$25"], [10000, "$100"]], r.min_bet, (v) => this.setRule("min_bet", v)) },
       { label: "Double after split", sub: "Allowed to double a hand created by a split", ...tog("das", r.das, (v) => this.setRule("das", v)) },
-      { label: "Maximum bet", sub: "", ...seg("max", [[50000, "$500"], [100000, "$1K"], [500000, "$5K"], [1000000, "$10K"]], r.max_bet, (v) => this.setRule("max_bet", v)) },
+      { label: "Maximum bet", sub: "No limit means your whole balance", ...seg("max", [[50000, "$500"], [100000, "$1K"], [500000, "$5K"], [1000000, "$10K"], [NO_LIMIT, "No limit"]], r.max_bet, (v) => this.setRule("max_bet", v)) },
       { label: "Split up to", sub: "", ...seg("hands", [[2, "2 hands"], [3, "3 hands"], [4, "4 hands"]], r.max_hands, (v) => this.setRule("max_hands", v)) },
       { label: "Insurance offered", sub: "Side bet when the dealer shows an Ace", ...tog("ins", r.insurance, (v) => this.setRule("insurance", v)) },
       { label: "Late surrender", sub: "Give up half your bet", ...tog("sur", r.surrender, (v) => this.setRule("surrender", v)) },

@@ -1,6 +1,6 @@
 // Save data: bankroll, settings, statistics. Same JSON shape as the original
 // Python game, kept in localStorage["bj-save"], so existing saves carry over.
-import { Rules } from "./engine.js";
+import { Rules, NO_LIMIT } from "./engine.js";
 
 const KEY = "bj-save";
 
@@ -20,7 +20,7 @@ export const PRESETS = {
 const DEFAULT_SETTINGS = () => ({
   rules: new Rules().toDict(), preset: "classic", anim_speed: "normal", hints: "button", show_totals: true,
   show_count: false, intro: "always", volume: 0.8, muted: false, felt: "green", card_back: "black",
-  four_color: false, fullscreen: false, start_bankroll: 10000000, confirm_leave: true, win_rate: "normal",
+  four_color: false, fullscreen: false, start_bankroll: 10000000, confirm_leave: true, win_rate: "normal", limits_v: 2,
 });
 
 const ANIM_MULT = { relaxed: 0.8, normal: 0.5, fast: 0.32, turbo: 0.15 };
@@ -57,6 +57,9 @@ export class Store {
         this.settings.start_bankroll = defs.start_bankroll;
         if (s.rules && s.rules.max_bet === 100000) s.rules.max_bet = 1000000;
       }
+      // limits_v 2: the max bet is the whole balance. Saves still on the old $1K / $10K default move over once.
+      if ((s.limits_v || 0) < 2 && s.rules && (s.rules.max_bet === 100000 || s.rules.max_bet === 1000000)) s.rules.max_bet = NO_LIMIT;
+      this.settings.limits_v = 2;
       this.settings.rules = Rules.fromDict(s.rules || {}).toDict();
       const st = defaultStats();
       for (const k of Object.keys(st)) if (d.stats && k in d.stats) st[k] = d.stats[k];

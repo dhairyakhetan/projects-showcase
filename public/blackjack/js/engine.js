@@ -49,14 +49,36 @@ export function fmtMoney(cents, plus = false) {
 
 export function fmtChip(cents) {
   const d = Math.floor(cents / 100);
+  if (d >= 1e9 && d % 1e9 === 0) return `${d / 1e9}B`;
+  if (d >= 1e6 && d % 1e6 === 0) return `${d / 1e6}M`;
   return d >= 1000 && d % 1000 === 0 ? `${d / 1000}K` : String(d);
+}
+
+/** "No limit": the whole balance can go on one hand. */
+export const NO_LIMIT = 1e13;
+
+/** Every chip there is, in cents: $1 $5 $25 $100 $500 $1K $5K, then $10K $50K $100K $500K $1M ... (x2, x5, x2, x5). */
+export const CHIP_LADDER = (() => {
+  const l = [100, 500, 2500, 10000, 50000, 100000, 500000];
+  for (let m = 1e6; m <= 1e12; m *= 10) l.push(m, m * 5);
+  return l;
+})();
+export const CHIP_LADDER_DESC = [...CHIP_LADDER].reverse();
+
+/** The six chips in the rack for a balance. Up to $1,000 the small ones show; to $100K it is $5 to $5K; above that
+ *  the rack slides right by two chips every time the balance grows tenfold ($5 and $25 drop off, $10K and $50K appear). */
+export function rackWindow(balanceCents) {
+  const dollars = balanceCents / 100;
+  let start = dollars <= 1000 ? 0 : 1;
+  if (dollars > 100000) start = 1 + 2 * Math.ceil(Math.log10(dollars / 100000));
+  return CHIP_LADDER.slice(start, start + 6);
 }
 
 // ------------------------------------------------------------------ rules
 const FIELDS = {
   decks: 6, h17: false, bj_num: 3, bj_den: 2, peek: true, double_on: "any", das: true, max_hands: 4,
   resplit_aces: false, hit_split_aces: false, split_by_value: true, surrender: true, insurance: true,
-  penetration: 0.75, min_bet: 1000, max_bet: 1000000,
+  penetration: 0.75, min_bet: 1000, max_bet: NO_LIMIT,
 };
 
 export class Rules {

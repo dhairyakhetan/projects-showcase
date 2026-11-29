@@ -1,5 +1,6 @@
 // Artwork: the pre-rendered table, cards, chips and intro scene, plus the icon
 // sheet. Loaded in priority order so the menu can open while the rest arrives.
+import { fmtChip, CHIP_LADDER } from "./engine.js";
 const BASE = "/blackjack/";
 const IMG = BASE + "assets/img/";
 
@@ -103,10 +104,33 @@ export class Assets {
   }
 
   chip(ctx, denom, cx, cy, d, shadow = true) {
+    if (!this.meta) return;
     const r = this._rect("chips", `${denom}_${shadow ? 1 : 0}`), img = this.img.chips;
-    if (!r || !img) return;
+    if (!r) return this.drawChip(ctx, denom, cx, cy, d);       // $10K and up have no artwork: drawn here
+    if (!img) return;
     const f = d / CHIP_D, w = r[2] * f, h = r[3] * f;
     ctx.drawImage(img, r[0], r[1], r[2], r[3], cx - w / 2, cy - h / 2, w, h);
+  }
+
+  /** A chip in the same style as the artwork, for the large denominations. */
+  drawChip(ctx, denom, cx, cy, d) {
+    const COLORS = ["#12a4a6", "#d8458f", "#243b9c", "#8c1d2f", "#e0a81f", "#3a2a6e", "#0c8f5b", "#c2551c", "#5b6270", "#b3237a"];
+    const base = COLORS[Math.max(0, CHIP_LADDER.indexOf(denom) - 7) % COLORS.length], r = d / 2, label = fmtChip(denom);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.beginPath(); ctx.ellipse(0, r * 0.2, r * 1.04, r * 0.94, 0, 0, Math.PI * 2); ctx.fillStyle = "rgba(0,0,0,0.32)"; ctx.fill();
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fillStyle = base; ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,0.93)";
+    for (let i = 0; i < 8; i++) { ctx.save(); ctx.rotate((i * Math.PI) / 4); ctx.fillRect(-r * 0.13, -r * 0.98, r * 0.26, r * 0.24); ctx.restore(); }
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.7, 0, Math.PI * 2); ctx.fillStyle = "rgba(255,255,255,0.9)"; ctx.fill();
+    ctx.lineWidth = Math.max(1, r * 0.05); ctx.strokeStyle = base; ctx.beginPath(); ctx.arc(0, 0, r * 0.6, 0, Math.PI * 2); ctx.stroke();
+    const size = r * (label.length <= 2 ? 0.74 : label.length === 3 ? 0.58 : 0.46);
+    ctx.font = `bold ${size}px "Segoe UI", system-ui, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillStyle = base; ctx.fillText(label, 0, r * 0.04);
+    const g = ctx.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.05, -r * 0.35, -r * 0.4, r * 0.9);
+    g.addColorStop(0, "rgba(255,255,255,0.35)"); g.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill();
+    ctx.restore();
   }
 
   logo(ctx, cx, cy, height) {
