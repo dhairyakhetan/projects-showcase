@@ -60,8 +60,10 @@ export class TablePanel {
     segRow(a, ctx, { id: "c-by", label: "Bot style", sub: "How often they bet big and bluff", opts: [["careful", "Careful"], ["balanced", "Balanced"], ["wild", "Wild"]], val: cfg.botStyle, x, y: r0 + row * 4, w, set: send("botStyle"), enabled: isHost });
     segRow(a, ctx, { id: "c-rb", label: "Buy back in", sub: "Players who run out can get the starting cash again", opts: [[true, "Yes"], [false, "No"]], val: cfg.rebuys, x, y: r0 + row * 5, w, set: send("rebuys"), enabled: isHost });
     // the owner's hidden edge: only appears after tapping their own picture five times, and only the owner's screen ever has the value
-    if (isHost && sc.secretOpen) segRow(a, ctx, { id: "c-oe", label: "House edge", sub: "Only you can see this. You win about this share of the hands you play", opts: EDGES, val: Number(cfg.ownerEdge === true ? 0.8 : cfg.ownerEdge) || 0, x, y: r0 + row * 6, w, set: send("ownerEdge") });
-    else a.text(isHost ? "Changes apply from the next hand." : `Only ${owner?.name || "the owner"} can change these.`, x, r0 + row * 6, { size: 13.5, color: "#a99f88", align: "left", shadow: null });
+    if (isHost && sc.secretOpen) {
+      segRow(a, ctx, { id: "c-oe", label: "House edge", sub: "Only you can see this. You win about this share of the hands you play", opts: EDGES, val: Number(cfg.ownerEdge === true ? 0.8 : cfg.ownerEdge) || 0, x, y: r0 + row * 6, w, set: send("ownerEdge") });
+      segRow(a, ctx, { id: "c-pk", label: "See their cards", sub: "Everyone's hole cards show face up on your screen only", opts: [[false, "Off"], [true, "On"]], val: cfg.ownerPeek === true, x, y: r0 + row * 7, w, set: send("ownerPeek") });
+    } else a.text(isHost ? "Changes apply from the next hand." : `Only ${owner?.name || "the owner"} can change these.`, x, r0 + row * 6, { size: 13.5, color: "#a99f88", align: "left", shadow: null });
   }
 
   playersTab(ctx, x, y, w, isHost) {

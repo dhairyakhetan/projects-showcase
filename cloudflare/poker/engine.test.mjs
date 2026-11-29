@@ -322,6 +322,29 @@ for (const [label, on] of [["off", false], ["on", true]]) {
   eq(E.setCfg(t, { ownerEdge: 0.5 }), false, "only the offered levels");
 }
 {
+  // seeing everyone's cards: only the owner, only while it's on, never announced
+  const t = table(["A", "B", "C"]); t.host = 0;
+  E.startHand(t, seeded(77));
+  eq(E.view(t, 0).seats[1].peek, undefined, "off by default");
+  const logBefore = t.log.length;
+  eq(E.setCfg(t, { ownerPeek: true }), true);
+  eq(t.log.length, logBefore, "switching it on is never announced");
+  const own = E.view(t, 0);
+  eq(JSON.stringify(own.seats[1].peek), JSON.stringify(t.hand.p[1].cards), "the owner sees B's cards");
+  eq(JSON.stringify(own.seats[2].peek), JSON.stringify(t.hand.p[2].cards), "and C's");
+  eq(own.seats[1].cards.every((c) => c === null), true, "kept apart from the shown cards");
+  eq(own.seats[0].peek, undefined, "their own cards come the normal way");
+  for (const who of [1, 2, -1]) {
+    const v = E.view(t, who);
+    eq(v.cfg.ownerPeek, undefined, "nobody else is told it exists");
+    eq(v.seats.some((p, i) => p && p.peek), false, "nobody else gets anyone's cards");
+    eq(v.seats.filter((p, i) => p && i !== who).every((p) => !p.cards || p.cards.every((c) => c === null)), true, "others' cards stay hidden");
+  }
+  eq(E.setCfg(t, { ownerPeek: "yes" }), false, "only true or false");
+  E.setCfg(t, { ownerPeek: false });
+  eq(E.view(t, 0).seats[1].peek, undefined, "off again");
+}
+{
   // the owner sets cash: at once between hands, after the hand for someone still in it
   const t = table(["A", "B", "C"]);
   eq(E.setChips(t, 1, 5000), true); eq(t.seats[1].chips, 5000);

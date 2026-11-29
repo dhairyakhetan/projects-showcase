@@ -98,6 +98,8 @@ export function tableTab(u, sc, x, y, w, h, isHost) {
   stepper(u, { id: "c-rb", name: "Buy back in", text: cfg.rebuys ? "Yes" : "No", ...cell(5), enabled: isHost, prev: send("rebuys", [true, false], 1), next: send("rebuys", [true, false], 1) });
   if (secret) stepper(u, { id: "c-oe", name: "House edge (only you see this)", text: edge ? `You win ~${Math.round(edge * 100)}%` : "Off", ...cell(6),
     prev: () => sc.net.send({ t: "settings", ownerEdge: cycle(EDGES, edge, -1) }), next: () => sc.net.send({ t: "settings", ownerEdge: cycle(EDGES, edge, 1) }) });
+  if (secret) stepper(u, { id: "c-pk", name: "See their cards (only you)", text: cfg.ownerPeek ? "On" : "Off", ...cell(7),
+    prev: () => sc.net.send({ t: "settings", ownerPeek: !cfg.ownerPeek }), next: () => sc.net.send({ t: "settings", ownerPeek: !cfg.ownerPeek }) });
   if (!isHost) u.text(`Only ${owner?.name || "the owner"} can change these.`, x, y + h - 4, { size: 12, color: "#a99f88", align: "left", shadow: null });
 }
 

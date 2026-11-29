@@ -281,6 +281,12 @@ next.config.ts                experimental.globalNotFound + file tracing for /po
     with whoever would win, on a running tally since it was set (reset on change or new
     owner). `npm run test:poker` measures 80.0% over 3,000 hands for an owner who plays every
     hand (folding still loses). Keep it secret; don't add a badge back.
+    **See their cards** (`ownerPeek`, added 29 Nov 2026 at his request) sits in the same hidden
+    section: while it's on, `view()` sends the owner every other player's hole cards as
+    `seat.peek` (kept apart from `seat.cards`, so nothing treats them as shown), and
+    `drawHole` draws them face up, slightly see-through, on the owner's screen only. Nobody
+    else's view carries `peek` or the setting, and switching it is never logged; the tests
+    check all of that.
   - **Joining asks the owner.** Only whoever creates a table sits straight down. Anyone else
     (by link, code or "Sit here") becomes a request (`t.requests`, `worker.js request()`):
     they see "Asking <owner> to let you in…" with the owner's face, and the owner gets a

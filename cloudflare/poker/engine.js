@@ -28,7 +28,10 @@ export const SETTING_CHOICES = {
   rebuys: [true, false],
   // the owner's hidden edge: the share of hands they win (0 = a fair game). Only the owner is ever told.
   ownerEdge: [0, 0.6, 0.8, 0.9, 1],
+  // the owner sees everyone's hole cards; also never told to anyone else
+  ownerPeek: [false, true],
 };
+const SECRET = ["ownerEdge", "ownerPeek"];
 
 export const MAX_CHIPS = 10000000;
 export const cleanChips = (v) => { const n = Math.floor(Number(v)); return Number.isFinite(n) && n >= 0 && n <= MAX_CHIPS ? n : null; };
@@ -140,7 +143,7 @@ export function handName(score) {
 
 // ------------------------------------------------------------------ table
 export function newTable(code, stake = "low") {
-  const cfg = { ...(STAKES[stake] || STAKES.low), turnSecs: 30, botSpeed: "normal", botStyle: "balanced", rebuys: true, ownerEdge: 0 };
+  const cfg = { ...(STAKES[stake] || STAKES.low), turnSecs: 30, botSpeed: "normal", botStyle: "balanced", rebuys: true, ownerEdge: 0, ownerPeek: false };
   return { code, cfg, v: 0, host: -1, started: false, button: -1, seats: Array(SEATS).fill(null), hand: null, next: null, log: [], handNo: 0 };
 }
 
@@ -161,7 +164,8 @@ export function setCfg(t, patch) {
     t.cfg[k] = patch[k]; changed = true;
     if (k === "sb") t.cfg.bb = patch[k] * 2;
     if (k === "ownerEdge") t.rig = { hands: 0, wins: 0 };
-    else if (changed !== "said") { say(t, "Table settings changed"); changed = "said"; }
+    if (SECRET.includes(k)) continue;
+    if (changed !== "said") { say(t, "Table settings changed"); changed = "said"; }
   }
   return !!changed;
 }
@@ -632,9 +636,9 @@ export function botDecide(t, i, rnd = Math.random, opts = {}) {
 
 // ------------------------------------------------------------------ what each player is allowed to see
 export function view(t, me, connected = []) {
-  const h = t.hand, res = h?.result;
+  const h = t.hand, res = h?.result, owner = me >= 0 && me === t.host, peek = owner && t.cfg.ownerPeek === true;
   const out = {
-    v: t.v, code: t.code, cfg: me >= 0 && me === t.host ? t.cfg : { ...t.cfg, ownerEdge: undefined }, host: t.host, paused: !!t.paused, you: me, started: t.started, button: t.button, log: t.log.slice(-6),
+    v: t.v, code: t.code, cfg: owner ? t.cfg : { ...t.cfg, ownerEdge: undefined, ownerPeek: undefined }, host: t.host, paused: !!t.paused, you: me, started: t.started, button: t.button, log: t.log.slice(-6),
     seats: t.seats.map((s, i) => {
       if (!s || s.gone) return null;
       const p = h?.p[i], o = { name: s.name, avatar: s.avatar, chips: s.chips, bot: s.bot, out: s.out, connected: s.bot || connected.includes(i) };
@@ -644,6 +648,7 @@ export function view(t, me, connected = []) {
           const shown = res?.reveal[i];
           o.cards = i === me ? p.cards : shown ? shown.cards : p.cards.map(() => null);
           if (shown) o.handName = shown.name;
+          else if (peek && i !== me) o.peek = p.cards;     // kept apart from cards, so nothing treats it as shown
         }
         if (res?.won[i]) o.won = res.won[i];
       }

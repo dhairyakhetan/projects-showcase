@@ -533,7 +533,9 @@ export class TableScene {
     if (!p.cards) return;
     const me = i === this.s.you, d = this.dealAt[i], g = me ? L.me : L.opp;
     const ox = (L.center[0] - X) / z, oy = (L.dealY - Y) / z;     // the deal starts at the middle of the table
-    p.cards.forEach((c, j) => {
+    p.cards.forEach((c0, j) => {
+      // cheats on: the owner's screen gets the others' cards apart from the shown ones; drawn face up but a little see-through
+      const peeked = !c0 && !me && p.peek?.[j], c = c0 || peeked || null;
       let px = j ? g.dx : -g.dx, py = -g.dy, flip = c ? 1 : 0;
       if (d) {
         const start = d.base + (j * d.n + d.k) * 110, u = (t - start) / 330;
@@ -543,8 +545,8 @@ export class TableScene {
         flip = c ? clamp((t - start - 380) / 280, 0, 1) : 0;
       }
       const fl = this.flipAt[i];
-      if (fl !== undefined && !me) flip = t < fl ? 0 : clamp((t - fl) / 350, 0, 1);
-      a.assets.card(ctx, c || "BACK", px, py, { scale: g.sc, rot: (j ? 1 : -1) * (me ? 0.06 : 0.1), flip: c ? flip : 0, back: set.card_back, fourColor: set.four_color });
+      if (fl !== undefined && !me && !p.peek) flip = t < fl ? 0 : clamp((t - fl) / 350, 0, 1);
+      a.assets.card(ctx, c || "BACK", px, py, { scale: g.sc, rot: (j ? 1 : -1) * (me ? 0.06 : 0.1), flip: c ? flip : 0, back: set.card_back, fourColor: set.four_color, alpha: peeked ? 0.8 : 1 });
     });
   }
 
