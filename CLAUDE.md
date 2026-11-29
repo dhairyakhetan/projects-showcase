@@ -129,6 +129,17 @@ next.config.ts                experimental.globalNotFound + file tracing for /po
     `cloudflare/blackjack/` run `npx wrangler deploy`. `npm run test:blackjack-online` after any
     server edit. Online is always fair: `luck.js` is never applied, and online chips are
     separate from the local balance. Invite link: `/blackjack?table=ABCD`.
+  - **Online, upright on a phone** (29 Nov 2026, he asked for a vertical layout): when the
+    window is portrait and under 700 px wide, `OnlineScene.fit()` reframes the canvas — a
+    scene can return its own `{S, ox, oy}` from `fit()` and `core.js` uses it (the only core
+    change; nothing else defines `fit`). The middle of the table is zoomed in (≤700 design
+    units across, at least `P_TABLE` tall) between a real-pixel band on top (leave / invite /
+    sound, the matchup plates, balance · bet · house) and one below (status, timer, then the
+    controls: six chips in a row, HALF/MAX · ALL IN · undo · clear · ×2 · Rebet, a full-width
+    PLACE BET; or Hit/Stand/Hint over Double/Split/Surrender; or the dealer's one big
+    button). Geometry (`this.geo`, `P_HANDS`) is set in `fit()`; the "turn your phone
+    sideways" bar hides via `body.bj-portrait`. Landscape is unchanged. Checked at 390×780
+    and 375×667, dealer and player.
   - **Unlimited bet**: max bet can be "No limit" (up to the whole balance, HALF button).
     The chip rack is dynamic (`rackWindow` in `engine.js`): above $100k the $5 and $25 chips
     drop off and $10K / $50K appear on the right, and so on up; big chips are drawn

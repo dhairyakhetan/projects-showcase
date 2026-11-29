@@ -84,6 +84,8 @@
   #rotate { display: none; flex: none; padding: 8px 16px; font-size: 11px; color: var(--dim); text-align: center; border-top: 1px solid #23251f; }
   @media (orientation: portrait) and (max-width: 700px) { #rotate { display: block; } }
   #app:fullscreen header, #app:fullscreen #rotate { display: none; }
+  /* online play has an upright layout, so it doesn't ask to turn the phone */
+  .bj-portrait #rotate { display: none !important; }
   /* short screens (a phone on its side): the same bar, slimmer, so the table keeps its room */
   @media (max-height: 520px) { header { height: 36px; } .logo, .back, .ctl, .swap { padding: 0 14px; } .tab { display: none; } }
   @media (max-width: 760px) { .tab, .ctl b, .swap em, .swap span { display: none; } .swap { padding: 0 14px; } .back .lbl { display: none; } .ctl { padding: 0 16px; } }

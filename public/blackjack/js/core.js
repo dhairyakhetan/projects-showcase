@@ -57,6 +57,10 @@ export class App {
     this.canvas.width = this.W; this.canvas.height = this.H;
     this.S = Math.min(this.W / DW, this.H / DH);
     this.ox = (this.W - DW * this.S) / 2; this.oy = (this.H - DH * this.S) / 2;
+    this.cssW = cssW; this.cssH = cssH;
+    // a scene may frame the design space its own way (online blackjack, upright on a phone)
+    const f = this.scene?.fit?.(this.W, this.H, cssW, cssH);
+    if (f) { this.S = f.S; this.ox = f.ox; this.oy = f.oy; }
     this.invalidate();
   }
 
@@ -71,6 +75,7 @@ export class App {
     this.hoverId = null; this.pointer.pressId = null;
     this.scene = new SceneClass(this, opts);
     this.scene.start?.();
+    if (this.cssW) this.resize(this.cssW, this.cssH);
     this.invalidate();
   }
 

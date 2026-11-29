@@ -14,6 +14,9 @@ import { Strategy, ACTION_LABEL, explain } from "./strategy.js";
 import { rememberTable } from "./net.js";
 
 const DEALER_GEO = { dealerY: 695, playerY: 310, betY: 172, shoe: [204, 762], discard: [1440, 768], s: -1 };
+// Upright on a phone: the middle of the table, zoomed in, with real-pixel bands above and below it.
+const P_TOP = 112, P_HUD = 238, P_TABLE = 740, P_WIDTH = 700;   // css px, css px, design units, design units
+const P_HANDS = { 1: [800], 2: [630, 970], 3: [540, 800, 1060], 4: [515, 705, 895, 1085] };
 const HIDDEN = { code: "BACK", rank: "?", suit: "?", value: 0, hilo: 0, isAce: false, isTen: false };
 const ACTIONS = ["hit", "stand", "double", "split", "surrender"];
 const ACTION_INFO = {
@@ -47,7 +50,35 @@ export class OnlineScene extends TableScene {
     };
     this.apply(this.initial);
   }
-  onDestroy() { this.alive = false; this.app.keepAlive--; this.net.close(); }
+  onDestroy() {
+    this.alive = false; this.app.keepAlive--; this.net.close();
+    this.app.uiScale = undefined;
+    document.body.classList.remove("bj-portrait");
+  }
+
+  /**
+   * Phones held upright get their own framing: the design space is zoomed onto the middle of
+   * the table (P_WIDTH units across, or less if the screen is short), with a band of real pixels
+   * above for who's playing and one below for the controls. Landscape keeps the normal table.
+   */
+  fit(W, H, cssW, cssH) {
+    const portrait = cssH > cssW * 1.15 && cssW < 700;
+    this.portrait = portrait;
+    document.body.classList.toggle("bj-portrait", portrait);
+    if (!portrait) { this.geo = this.dealerView ? DEALER_GEO : GEO; this.app.uiScale = undefined; return null; }
+    const k = W / cssW;                                                    // canvas px per css px
+    const tableCss = Math.max(160, cssH - P_TOP - P_HUD);
+    const S = Math.min(W / P_WIDTH, (tableCss * k) / P_TABLE);
+    const u = k / S;                                                       // design units per css px
+    const T = tableCss * u;                                                 // the table band, in design units
+    this.u = u; this.T = T;
+    this.app.uiScale = (16 * u) / 17;                                       // modals and toasts at ~16 px
+    const lift = 80;
+    this.geo = this.dealerView
+      ? { dealerY: T - 110, playerY: 330, betY: 160, shoe: [1300, T - 110], discard: [260, 330], s: -1 }
+      : { dealerY: 205, playerY: T - 70 - 180, betY: T - 70, shoe: [1300, 205 - lift], discard: [260, 205], s: 1 };
+    return { S, ox: W / 2 - 800 * S, oy: P_TOP * k };
+  }
 
   // The table scene writes its wallet back to your single-player balance when a round ends or the tab
   // closes. Online chips belong to the online table, so none of that may happen here.
@@ -261,6 +292,7 @@ export class OnlineScene extends TableScene {
 
   // ------------------------------------------------------------ geometry
   handCenters() {
+    if (this.portrait) return P_HANDS[Math.max(1, Math.min(4, this.hands.length))];
     const base = super.handCenters();
     return this.dealerView ? base.map((x) => 1600 - x) : base;
   }
@@ -279,13 +311,143 @@ export class OnlineScene extends TableScene {
       if (bet) this.drawStack(ctx, bet, 800, this.geo.betY, true);
     }
     this.hands.forEach((h, i) => { if (h.showStack !== false && h.bet) this.drawStack(ctx, h.bet, centers[i], this.geo.betY, true); });
-    if (this.insAmount) this.drawStack(ctx, this.insAmount, 800, this.dealerView ? 470 : 430, true);
+    if (this.insAmount) this.drawStack(ctx, this.insAmount, 800, this.portrait ? (this.geo.dealerY + this.geo.playerY) / 2 : this.dealerView ? 470 : 430, true);
     this.drawBadges(ctx, centers);
     for (const sp of [...this.sprites].sort((p, q) => p.z - q.z)) this.drawSprite(ctx, sp);
     this.drawConfetti(ctx);
+    if (this.portrait) {
+      this.drawPortraitHud(ctx);
+      this.drawCoach(ctx);
+      if (s && s.phase === "waiting" && !this.hands.length) this.drawWaitingPortrait(ctx);
+      return;
+    }
     this.drawHud(ctx);
     this.drawCoach(ctx);
     if (s && s.phase === "waiting" && !this.hands.length) this.drawWaiting(ctx);
+  }
+
+  // ------------------------------------------------------------ upright phone layout
+  /** px → design units, measured from the top-left of what's on screen. */
+  px() {
+    const [vx0, vy0, vx1, vy1] = this.app.view, u = this.u;
+    return { u, vx0, vy0, vx1, vy1, W: (vx1 - vx0) / u, H: (vy1 - vy0) / u, X: (x) => vx0 + x * u, Y: (y) => vy0 + y * u };
+  }
+  pbtn(o) {
+    const p = this.px();
+    button(this.app, { ...o, x: p.X(o.x), y: p.Y(o.y), w: o.w * p.u, h: o.h * p.u, size: (o.size || 15) * p.u, iconSize: o.iconSize && o.iconSize * p.u });
+  }
+  ptext(str, x, y, o = {}) { const p = this.px(); this.app.text(str, p.X(x), p.Y(y), { ...o, size: (o.size || 14) * p.u, maxW: o.maxW && o.maxW * p.u }); }
+
+  drawPortraitHud(ctx) {
+    const a = this.app, s = this.s, st = a.store.settings, p = this.px();
+    if (!s) return;
+    // top band: leave / invite / sound, who's playing, and the numbers
+    const tg = ctx.createLinearGradient(0, p.vy0, 0, p.Y(P_TOP));
+    tg.addColorStop(0, "#060607"); tg.addColorStop(1, "#0e0c0a");
+    ctx.fillStyle = tg; ctx.fillRect(p.vx0 - 10, p.vy0 - 10, p.vx1 - p.vx0 + 20, P_TOP * p.u + 10);
+    ctx.fillStyle = "rgba(233,196,106,0.5)"; ctx.fillRect(p.vx0 - 10, p.Y(P_TOP), p.vx1 - p.vx0 + 20, 1.5 * p.u);
+    this.pbtn({ id: "leave", x: 50, y: 22, w: 84, h: 36, label: "Leave", icon: "back", style: "ghost", size: 13.5, iconSize: 15, fn: () => this.run(() => this.onMenu()) });
+    this.pbtn({ id: "sound", x: p.W - 30, y: 22, w: 44, h: 36, icon: st.muted ? "mute" : "sound", style: "ghost", iconSize: 18, fn: () => a.toggleMute() });
+    if (s.free.length) this.pbtn({ id: "invite", x: p.W - 30 - 34 - 52, y: 22, w: 96, h: 36, label: "Invite", icon: "plus", style: "ghost", size: 13.5, iconSize: 15, fn: () => this.copyInvite() });
+    // the matchup plates are drawn in design units: scale them to fit the width
+    const L = this.drawPlate(ctx, 0, 0, "dealer", s.dealer, this.role === "dealer"), R = this.drawPlate(ctx, 0, 0, "player", s.player, this.role === "player");
+    const m = Math.min(0.92 * p.u, ((p.W - 20) * p.u) / (L.w + R.w + 26)), my = p.Y(60);
+    ctx.save(); ctx.translate(800, my); ctx.scale(m, m); ctx.translate(-800, -my); this.drawMatchup(ctx, my); ctx.restore();
+    const bal = this.dealerView ? (s.player?.chips ?? 0) : this.balShown;
+    const betNow = this.hands.length ? this.hands.reduce((t, x) => t + (x.showStack === false ? 0 : x.bet), 0) : (this.dealerView ? s.bet : this.pending);
+    const cols = [[this.dealerView ? "PLAYER'S CHIPS" : "BALANCE", fmtMoney(Math.round(bal)), "#f6ecd2"], ["BET", fmtMoney(betNow || 0), "#f6ecd2"]];
+    if (this.dealerView) cols.push(["HOUSE", (s.houseNet >= 0 ? "+" : "\u2212") + fmtMoney(Math.abs(s.houseNet)), s.houseNet >= 0 ? "#6ed282" : "#f06e64"]);
+    cols.forEach(([label, value, color], i) => {
+      const cx = (p.W / cols.length) * (i + 0.5);
+      this.ptext(label, cx, 84, { size: 10, weight: "bold", color: "#c9a85a", shadow: null });
+      this.ptext(value, cx, 100, { size: 16, weight: "bold", family: "num", color, maxW: p.W / cols.length - 8 });
+    });
+
+    // bottom band: what's happening, then the controls
+    const top = P_TOP + this.T / p.u, bt = top + 4;
+    const g = ctx.createLinearGradient(0, p.Y(top), 0, p.vy1);
+    g.addColorStop(0, "#161310"); g.addColorStop(1, "#060607");
+    ctx.fillStyle = g; ctx.fillRect(p.vx0 - 10, p.Y(top), p.vx1 - p.vx0 + 20, p.vy1 - p.Y(top) + 10);
+    ctx.fillStyle = "rgba(233,196,106,0.6)"; ctx.fillRect(p.vx0 - 10, p.Y(top), p.vx1 - p.vx0 + 20, 1.5 * p.u);
+    this.ptext(this.statusText(), p.W / 2, bt + 18, { size: 13.5, color: "#f3e6c6", maxW: p.W - 24 });
+    const t = this.timer;
+    if (t) {
+      const secs = Math.max(0, Math.ceil((t.at - performance.now()) / 1000)), mine = t.who === this.role;
+      this.ptext(`${mine ? "your turn" : "waiting"} · 0:${String(secs).padStart(2, "0")}`, p.W / 2, bt + 36, { size: 11, weight: "bold", family: "num", color: mine ? (secs <= 8 ? "#f06e64" : "#e9c46a") : "#8d8470", shadow: null });
+    }
+    const y0 = bt + 50, w = p.W - 24;
+    if (this.dealerView) return this.drawDealerPortrait(p, y0, w);
+    if (this.phase === "betting") this.drawBetPortrait(ctx, p, y0, w);
+    else if (this.phase === "ready") this.pbtn({ id: "change", x: p.W / 2, y: y0 + 60, w, h: 50, label: "Change bet", icon: "undo", style: "dark", size: 16, iconSize: 18, fn: () => this.changeBet() });
+    else if (this.phase === "player") this.drawActionsPortrait(p, y0, w);
+  }
+
+  drawBetPortrait(ctx, p, y0, w) {
+    const a = this.app, r = this.rules, cap = this.cap, half = this.halfAmount(), allin = this.allInAmount();
+    // the chips, one row across
+    const denoms = this.rackDenoms(), step = w / denoms.length, d = Math.min(48, step - 8);
+    denoms.forEach((dn, i) => {
+      const x = p.X(12 + step * (i + 0.5)), y = p.Y(y0 + 28), id = "chip" + dn, ok = this.pending + dn <= cap, pressed = a.isPressed(id);
+      ctx.save(); if (!ok) ctx.globalAlpha = 0.35;
+      a.assets.chip(ctx, dn, x, y + (pressed ? 3 * p.u : 0), d * p.u);
+      ctx.restore();
+      a.hit({ id, x, y, w: step * p.u, h: 56 * p.u, enabled: ok, disabledTip: this.pending + dn > r.max_bet ? `Table maximum is ${fmtMoney(r.max_bet)}` : "Not enough chips", fn: () => this.onChip(dn) });
+    });
+    // half or max / all in / undo / clear / double / rebet
+    const rb = this.rebetAmount(), items = [
+      this.unlimited
+        ? { id: "max", label: "HALF", style: "amber", wt: 1.5, en: half >= r.min_bet && this.pending !== half, fn: () => this.onMax(), tip: "Not enough chips" }
+        : { id: "max", label: "MAX", style: "amber", wt: 1.5, en: this.wallet.balance >= r.max_bet && this.pending !== r.max_bet, fn: () => this.onMax(), tip: "Not enough chips for the table maximum" },
+      { id: "allin", label: "ALL IN", style: "red", wt: 1.6, en: allin >= r.min_bet && this.pending !== allin, fn: () => this.onAllIn(), tip: "Not enough chips" },
+      { id: "undo", icon: "undo", wt: 1, en: !!this.betChips.length, fn: () => this.onUndo(), tip: "Nothing to undo" },
+      { id: "clear", icon: "close", wt: 1, en: this.pending > 0, fn: () => this.onClear(), tip: "No bet placed" },
+      { id: "x2", icon: "x2", wt: 1, en: this.pending > 0 && this.pending * 2 <= cap, fn: () => this.onX2(), tip: "Can't double the bet" },
+      { id: "rebet", label: "Rebet", wt: 1.7, en: rb >= r.min_bet && rb !== this.pending, fn: () => this.onRebet(), tip: "No previous bet" },
+    ];
+    const gap = 6, unit = (w - gap * (items.length - 1)) / items.reduce((t, it) => t + it.wt, 0);
+    let x = 12;
+    for (const it of items) {
+      const bw = unit * it.wt;
+      this.pbtn({ id: it.id, x: x + bw / 2, y: y0 + 80, w: bw, h: 40, label: it.label, icon: it.icon, iconSize: 17, style: it.style || "dark", size: 12.5, enabled: it.en, disabledTip: it.tip, fn: it.fn });
+      x += bw + gap;
+    }
+    const direct = this.pending === 0 && rb >= r.min_bet;
+    this.pbtn({ id: "deal", x: p.W / 2, y: y0 + 134, w, h: 50, label: this.dealLabel(direct), icon: direct ? null : "cards", style: "gold", size: 17, iconSize: 19, enabled: direct || this.pending >= r.min_bet, disabledTip: `Minimum bet is ${fmtMoney(r.min_bet)}`, fn: () => this.onDeal() });
+  }
+
+  drawActionsPortrait(p, y0, w) {
+    const st = this.askInfo?.st;
+    if (!st) return;
+    const btn = (act, x, y, bw, bh, size) => {
+      const [label, style, icon] = ACTION_INFO[act], [ok, why] = st[act];
+      this.pbtn({ id: "act" + act, x, y, w: bw, h: bh, label, style, icon, size, iconSize: size + 2, enabled: ok, disabledTip: why, fn: () => this.onAction(act) });
+    };
+    const hints = this.app.store.settings.hints !== "off", hw = hints ? 78 : 0, big = (w - 8 - (hints ? hw + 8 : 0)) / 2;
+    btn("hit", 12 + big / 2, y0 + 28, big, 50, 17);
+    btn("stand", 12 + big * 1.5 + 8, y0 + 28, big, 50, 17);
+    if (hints) this.pbtn({ id: "hint", x: 12 + w - hw / 2, y: y0 + 28, w: hw, h: 50, label: "Hint", icon: "hint", style: "ghost", size: 13, iconSize: 15, fn: () => this.onHint() });
+    const third = (w - 16) / 3;
+    ["double", "split", "surrender"].forEach((act, i) => btn(act, 12 + third / 2 + i * (third + 8), y0 + 88, third, 44, 14));
+  }
+
+  drawDealerPortrait(p, y0, w) {
+    const s = this.s, r = s.round;
+    const go = (label, icon) => this.pbtn({ id: "dgo", x: p.W / 2, y: y0 + 64, w, h: 58, label, icon, style: "gold", size: 18, iconSize: 20, fn: () => this.dealerPrimary() });
+    if (s.phase === "ready") return go(`DEAL  ${fmtMoney(s.bet)}`, "cards");
+    if (r && !r.over && r.gate && this.idle()) return go(r.gate === "reveal" ? "TURN OVER HOLE CARD" : "DRAW A CARD", r.gate === "reveal" ? "eye" : "plus");
+    this.ptext("House rules: draw on 16 or less,", p.W / 2, y0 + 48, { size: 12.5, color: "#a99f88", shadow: null });
+    this.ptext(`${this.rules.h17 ? "hit" : "stand on"} soft 17, stand on 17 or more`, p.W / 2, y0 + 68, { size: 12.5, color: "#a99f88", shadow: null });
+  }
+
+  /** The empty table, upright: the code and the invite link. */
+  drawWaitingPortrait(ctx) {
+    const s = this.s, p = this.px(), need = s.free[0] || "player", w = p.W - 32, h = 230, x = 16, y = P_TOP + (this.T / p.u - h) / 2;
+    panel(ctx, p.X(x), p.Y(y), w * p.u, h * p.u, { r: 18 * p.u, fill: "rgba(12,14,17,0.95)", border: "rgba(233,196,106,0.7)", shadow: true });
+    this.ptext(`Waiting for the ${need} to join`, p.W / 2, y + 32, { size: 18, weight: "bold", family: "display", color: "#f2d07a", maxW: w - 20 });
+    this.ptext(s.room.split("").join(" "), p.W / 2, y + 88, { size: 46, weight: "bold", family: "num", color: "#f6ecd2" });
+    this.ptext(`Tell them to open Play online, pick the ${need}`, p.W / 2, y + 132, { size: 12.5, color: "#bfb494", shadow: null, maxW: w - 20 });
+    this.ptext("seat and enter this code.", p.W / 2, y + 150, { size: 12.5, color: "#bfb494", shadow: null, maxW: w - 20 });
+    this.pbtn({ id: "w-copy", x: p.W / 2, y: y + 192, w: Math.min(240, w - 30), h: 44, label: "Copy invite link", icon: "plus", style: "gold", size: 15, iconSize: 17, fn: () => this.copyInvite() });
   }
 
   drawSprite(ctx, sp) {
@@ -422,6 +584,7 @@ export class OnlineScene extends TableScene {
 
   drawCoach(ctx) {
     if (!this.coachOpen || !this.advice || this.phase !== "player" || !this.askInfo) return;
+    if (this.portrait) return this.drawCoachPortrait(ctx);
     const a = this.app, adv = this.advice, h = this.hud(), k = Math.min(h.k, 1.3);
     const hand = this.hands[this.askInfo.hand], up = this.dealer.cards[0]?.card;
     if (!hand || !up) return;
@@ -432,6 +595,17 @@ export class OnlineScene extends TableScene {
     a.text("BASIC STRATEGY SAYS", x - w / 2 + 20 * k, y - ph / 2 + 22 * k, { size: 11.5 * k, weight: "bold", color: "#c9a85a", align: "left", shadow: null });
     a.text(ACTION_LABEL[adv.ideal].toUpperCase(), x - w / 2 + 20 * k, y - ph / 2 + 50 * k, { size: 26 * k, weight: "bold", family: "display", color: "#f2d07a", align: "left", shadow: null });
     a.paragraph(line, x - w / 2 + 20 * k, y - ph / 2 + 74 * k, w - 40 * k, { size, color: "#ece4d2", align: "left" });
+  }
+
+  drawCoachPortrait(ctx) {
+    const a = this.app, adv = this.advice, p = this.px(), hand = this.hands[this.askInfo.hand], up = this.dealer.cards[0]?.card;
+    if (!hand || !up) return;
+    const line = explain(hand.cards.map((c) => c.card), up, adv.ideal, this.strategy), w = p.W - 24, size = 13 * p.u;
+    const bodyH = a.paragraph(line, 0, -9999, (w - 28) * p.u, { size }) / p.u, h = 64 + bodyH, y = P_TOP + this.T / p.u - h - 8;
+    panel(ctx, p.X(12), p.Y(y), w * p.u, h * p.u, { r: 14 * p.u, fill: "rgba(14,16,20,0.96)", border: "rgba(233,196,106,0.7)", shadow: true });
+    this.ptext("BASIC STRATEGY SAYS", 26, y + 18, { size: 10.5, weight: "bold", color: "#c9a85a", align: "left", shadow: null });
+    this.ptext(ACTION_LABEL[adv.ideal].toUpperCase(), 26, y + 40, { size: 20, weight: "bold", family: "display", color: "#f2d07a", align: "left", shadow: null });
+    a.paragraph(line, p.X(26), p.Y(y + 56), (w - 28) * p.u, { size, color: "#ece4d2", align: "left" });
   }
 
   /** The table is empty: how to get the other person in. */
