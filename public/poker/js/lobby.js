@@ -2,9 +2,11 @@
 import { button, panel } from "/blackjack/js/core.js";
 import { identity, saveIdentity } from "./net.js";
 import { drawAvatar, parse } from "./avatar.js";
-import { avatarTab, displayTab } from "./profile.js";
-import { isPhone, ui } from "./ui.js";
-import { avatarTab as cAvatar, displayTab as cDisplay } from "./compact.js";
+import { displayTab } from "./profile.js";
+import { isPhone, ui, designUi } from "./ui.js";
+import { displayTab as cDisplay } from "./compact.js";
+import { avatarPicker } from "./picker.js";
+import { rulesView } from "./rules.js";
 
 const STAKES = [
   ["low", "10 / 20", "2,000 chips each"],
@@ -50,6 +52,7 @@ export class LobbyScene {
       { label: "Create a table", style: "gold", icon: "play", fn: () => this.create(0), key: "c" },
       { label: "Join with a code", style: "dark", icon: "cards", fn: () => this.join(), key: "j" },
       { label: "Practice vs bots", style: "dark", icon: "hint", fn: () => this.create(3), key: "p" },
+      { label: "How to play", style: "dark", icon: "info", fn: () => this.app.goto("rules"), key: "h" },
       { label: "Quit", style: "dark", icon: "quit", fn: () => this.app.quit(), key: "q" },
     ];
   }
@@ -134,7 +137,7 @@ export class ProfileScene {
     [["avatar", "Avatar"], ["display", "Display"]].forEach(([id, label], i) => u.button({ id: "pt-" + id, x: u.W - 170 + i * 88, y: 28, w: 82, h: 40, label, style: this.tab === id ? "gold" : "dark", size: 13, fn: () => { this.tab = id; a.invalidate(); } }));
     const x = 20, y = 62, w = u.W - 40, h = u.H - y - 8;
     u.panel(8, y - 6, u.W - 16, h + 12, { r: 14, fill: "rgba(14,16,19,0.95)", border: "rgba(233,196,106,0.6)", shadow: true });
-    if (this.tab === "avatar") cAvatar(u, x + 4, y + 6, w - 8, h - 8);
+    if (this.tab === "avatar") avatarPicker(u, x + 4, y + 6, w - 8, h - 12);
     else cDisplay(u, x + 4, y + 8, w - 8, h - 8, this);
   }
   draw(ctx) {
@@ -146,7 +149,31 @@ export class ProfileScene {
     button(a, { id: "back", x: vx0 + 80, y: 56, w: 120, h: 40, label: "Back", icon: "back", style: "ghost", size: 15, iconSize: 17, fn: () => a.goto("lobby") });
     panel(ctx, 220, 110, 1160, 720, { r: 22, fill: "rgba(14,16,19,0.95)", border: "rgba(233,196,106,0.6)", shadow: true });
     [["avatar", "Avatar"], ["display", "Display"]].forEach(([id, label], i) => button(a, { id: "pt-" + id, x: 330 + i * 160, y: 156, w: 150, h: 42, label, style: this.tab === id ? "gold" : "dark", size: 16, fn: () => { this.tab = id; a.invalidate(); } }));
-    if (this.tab === "avatar") avatarTab(a, ctx, 260, 210, 1080);
+    if (this.tab === "avatar") avatarPicker(designUi(a), 260, 216, 1080, 590);
     else displayTab(a, ctx, 260, 210, 1080, this);
+  }
+}
+
+/** How to play, from the lobby. */
+export class RulesScene {
+  constructor(app) { this.app = app; this.name = "rules"; this.alive = true; }
+  onDestroy() { this.alive = false; }
+  onKey(k) { if (k === "Escape") { this.app.goto("lobby"); return true; } return false; }
+  draw(ctx) {
+    const a = this.app, [vx0, vy0, vx1, vy1] = a.view, phone = isPhone(a);
+    a.assets.background(ctx, a, "bg");
+    ctx.fillStyle = "rgba(0,0,0,0.55)"; ctx.fillRect(vx0, vy0, vx1 - vx0, vy1 - vy0);
+    if (phone) {
+      const u = ui(a);
+      u.button({ id: "back", x: 56, y: 28, w: 100, h: 40, label: "Back", icon: "back", style: "ghost", size: 14, iconSize: 16, fn: () => a.goto("lobby") });
+      u.text("How to play", u.W / 2, 28, { size: 22, weight: "bold", family: "display", color: "#f2d07a" });
+      u.panel(8, 56, u.W - 16, u.H - 64, { r: 14, fill: "rgba(14,16,19,0.95)", border: "rgba(233,196,106,0.6)", shadow: true });
+      rulesView(u, 24, 68, u.W - 48, u.H - 84);
+      return;
+    }
+    a.text("How to play", 800, 56, { size: 40, weight: "bold", family: "display", color: "#f2d07a" });
+    button(a, { id: "back", x: vx0 + 80, y: 56, w: 120, h: 40, label: "Back", icon: "back", style: "ghost", size: 15, iconSize: 17, fn: () => a.goto("lobby") });
+    panel(ctx, 220, 110, 1160, 740, { r: 22, fill: "rgba(14,16,19,0.95)", border: "rgba(233,196,106,0.6)", shadow: true });
+    rulesView(designUi(a), 260, 140, 1080, 690);
   }
 }

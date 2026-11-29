@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import Ferrofluid from "@/components/Ferrofluid";
 import Roll, { HoverRoll } from "@/components/Roll";
-import { INTRO_DONE, INTRO_REPLAY, SEEN_KEY } from "@/lib/intro";
+import { INTRO_DONE, INTRO_REPLAY, SEEN_KEY, setIntroSkipped } from "@/lib/intro";
 import { unlockSound, woosh } from "@/lib/sound";
 
 /**
@@ -164,7 +164,23 @@ export default function LoadingDock() {
           dk<span className="text-accent">_</span> loading dock
         </span>
         <span className="hidden sm:inline">bay 01 · inbound</span>
-        <span className="text-accent">{loading ? <Throughput /> : "ready"}</span>
+        <span className="dock-top-end">
+          <span className="text-accent">{loading ? <Throughput /> : "ready"}</span>
+          <button type="button" className="dock-skip" onClick={go} data-cursor-label="skip">
+            skip
+          </button>
+          <button
+            type="button"
+            className="dock-skip"
+            onClick={() => {
+              setIntroSkipped(true);
+              go();
+            }}
+            data-cursor-label="never again"
+          >
+            always skip
+          </button>
+        </span>
       </div>
 
       {/* A scan line sweeping the bay while it loads. */}

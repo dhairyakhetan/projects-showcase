@@ -66,12 +66,34 @@ export class Table extends DurableObject {
     switch (m.t) {
       case "sit": {
         if (seat >= 0) { changed = false; break; }
-        const nm = clean(m.name) || "Player";
-        if (E.nameTaken(t, nm)) { this.send(ws, { t: "nametaken", name: nm }); changed = false; break; }
-        const i = E.addPlayer(t, { id: att.token.slice(0, 6), token: att.token, name: nm, avatar: m.avatar });
-        if (i < 0) { this.send(ws, { t: "error", msg: "The table is full" }); changed = false; }
+        const r = this.request(att.token, m.name, m.avatar);
+        if (r.taken) this.send(ws, { t: "nametaken", name: r.taken });
+        if (r.full) this.send(ws, { t: "error", msg: "The table is full" });
+        changed = r.changed;
         break;
       }
+      case "cancel": {
+        const before = (t.requests || []).length;
+        t.requests = (t.requests || []).filter((r) => r.token !== att.token);
+        changed = t.requests.length !== before;
+        break;
+      }
+      case "admit": {
+        const r = isHost && (t.requests || []).find((x) => x.rid === m.rid);
+        if (!r) { changed = false; break; }
+        t.requests = t.requests.filter((x) => x !== r);
+        if (E.nameTaken(t, r.name)) { this.sendTo(r.token, { t: "nametaken", name: r.name }); break; }
+        if (E.addPlayer(t, { id: r.token.slice(0, 6), token: r.token, name: r.name, avatar: r.avatar, chips: m.chips }) < 0) this.send(ws, { t: "error", msg: "The table is full" });
+        break;
+      }
+      case "deny": {
+        const r = isHost && (t.requests || []).find((x) => x.rid === m.rid);
+        if (!r) { changed = false; break; }
+        t.requests = t.requests.filter((x) => x !== r);
+        this.sendTo(r.token, { t: "denied", by: t.seats[seat]?.name || "The owner" });
+        break;
+      }
+      case "chips": changed = isHost && E.setChips(t, Number(m.seat), m.chips); break;
       case "act": {
         if (seat < 0) { changed = false; break; }
         const r = E.act(t, seat, String(m.a), m.amt);
@@ -132,6 +154,25 @@ export class Table extends DurableObject {
     if (changed) await this.commit();
   }
 
+  sendTo(token, o) { for (const w of this.open()) if (w.deserializeAttachment()?.token === token) this.send(w, o); }
+
+  /**
+   * Someone wants a seat. The owner lets them in (choosing their starting cash) or not;
+   * with no owner to ask, they sit straight down.
+   */
+  request(token, name, avatar) {
+    const t = this.t, nm = clean(name) || "Player", key = (n) => String(n).trim().toLowerCase().replace(/\s+/g, " ");
+    t.requests ||= [];
+    if (E.nameTaken(t, nm) || t.requests.some((r) => r.token !== token && key(r.name) === key(nm))) return { taken: nm, changed: false };
+    if (!t.seats.some((s) => !s || s.gone)) return { full: true, changed: false };
+    if (t.host < 0) return { changed: E.addPlayer(t, { id: token.slice(0, 6), token, name: nm, avatar }) >= 0 };
+    t.requests = t.requests.filter((r) => r.token !== token).slice(-7);
+    const rid = [...crypto.getRandomValues(new Uint8Array(5))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    t.requests.push({ rid, token, name: nm, avatar: E.cleanAvatar(avatar), at: Date.now() });
+    (t.evs ||= []).push({ k: "request" });
+    return { changed: true };
+  }
+
   async hello(ws, att, m) {
     const token = String(m.token || "");
     if (!/^[\w-]{16,64}$/.test(token)) return this.send(ws, { t: "error", fatal: true, msg: "Bad session" });
@@ -143,23 +184,33 @@ export class Table extends DurableObject {
     this.t.evs = [];
     let taken = null;
     if (this.seatOf(token) < 0 && m.join !== false) {
-      const nm = clean(m.name) || "Player";
-      if (E.nameTaken(this.t, nm)) taken = nm;
-      else if (E.addPlayer(this.t, { id: token.slice(0, 6), token, name: nm, avatar: m.avatar }) < 0)
-        this.send(ws, { t: "info", msg: "The table is full, you're watching" });
+      // whoever creates the table sits down at once; everyone after that asks the owner
+      const r = m.create ? { changed: E.addPlayer(this.t, { id: token.slice(0, 6), token, name: clean(m.name) || "Player", avatar: m.avatar }) >= 0 } : this.request(token, m.name, m.avatar);
+      taken = r.taken || null;
+      if (r.full) this.send(ws, { t: "info", msg: "The table is full, you're watching" });
     }
     await this.commit();
     // sent after the state so the client already has its table open to ask on
     if (taken) this.send(ws, { t: "nametaken", name: taken });
   }
 
-  async webSocketClose(ws) { try { ws.close(); } catch { /* already closed */ } await this.refresh(); }
+  async webSocketClose(ws) {
+    try { ws.close(); } catch { /* already closed */ }
+    // a request goes away with the last tab that made it
+    if (this.t?.requests?.length) {
+      const live = new Set(this.open().map((w) => w.deserializeAttachment()?.token));
+      this.t.requests = this.t.requests.filter((r) => live.has(r.token));
+    }
+    await this.refresh();
+  }
   async webSocketError(ws) { await this.refresh(); }
   async refresh() { if (this.t) { this.t.evs = []; await this.commit(); } }
 
   async commit() {
     const t = this.t;
     t.v++;
+    // nobody left to ask: let anyone waiting straight in
+    if (t.host < 0 && t.requests?.length) for (const r of t.requests.splice(0)) if (!E.nameTaken(t, r.name)) E.addPlayer(t, { id: r.token.slice(0, 6), token: r.token, name: r.name, avatar: r.avatar });
     this.schedule();
     await this.ctx.storage.put("t", t);
     if (t.next) await this.ctx.storage.setAlarm(t.next.at); else await this.ctx.storage.deleteAlarm();
@@ -172,8 +223,9 @@ export class Table extends DurableObject {
     for (const ws of this.open()) {
       const att = ws.deserializeAttachment();
       if (!att?.token) continue;
-      const seat = this.seatOf(att.token);
-      this.send(ws, { t: "state", ...E.view(t, seat, online), evs: t.evs || [], timer: t.next?.kind === "turn" ? { seat: t.next.cur, ms: Math.max(0, t.next.at - now), total: t.cfg.turnSecs * 1000 } : null, dealIn: t.next?.kind === "deal" ? Math.max(0, t.next.at - now) : 0 });
+      const seat = this.seatOf(att.token), reqs = t.requests || [];
+      const extra = { pending: reqs.some((r) => r.token === att.token), requests: seat >= 0 && seat === t.host ? reqs.map(({ rid, name, avatar }) => ({ rid, name, avatar })) : [] };
+      this.send(ws, { t: "state", ...E.view(t, seat, online), ...extra, evs: t.evs || [], timer: t.next?.kind === "turn" ? { seat: t.next.cur, ms: Math.max(0, t.next.at - now), total: t.cfg.turnSecs * 1000 } : null, dealIn: t.next?.kind === "deal" ? Math.max(0, t.next.at - now) : 0 });
     }
   }
 

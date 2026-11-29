@@ -11,6 +11,25 @@
 /** Set by middleware.ts on a hard refresh; tells INTRO_INIT to play it again. */
 export const REPLAY_COOKIE = "intro-replay";
 export const SEEN_KEY = "intro-seen";
+/** localStorage: the visitor chose "always skip", so the dock never plays on load (⌘K can still replay it). */
+export const SKIP_KEY = "intro-skip";
+
+export function introSkipped() {
+  try {
+    return localStorage.getItem(SKIP_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function setIntroSkipped(on: boolean) {
+  try {
+    if (on) localStorage.setItem(SKIP_KEY, "1");
+    else localStorage.removeItem(SKIP_KEY);
+  } catch {
+    // Blocked storage: the choice just isn't remembered.
+  }
+}
 /** Fired on window once the dock has gone and the site is showing. */
 export const INTRO_DONE = "intro:done";
 
@@ -30,6 +49,7 @@ export const INTRO_INIT = `
     var root = document.documentElement;
     var replay = document.cookie.indexOf("${REPLAY_COOKIE}=1") !== -1;
     if (replay) document.cookie = "${REPLAY_COOKIE}=; Max-Age=0; path=/";
+    if (localStorage.getItem("${SKIP_KEY}") === "1") return;
     if (!replay && sessionStorage.getItem("${SEEN_KEY}")) return;
     root.dataset.intro = "on";
     setTimeout(function () {

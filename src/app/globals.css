@@ -1120,6 +1120,30 @@
 }
 
 /* Above the button's liquid, which pours down right where this sits. */
+.dock-top-end {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.dock-skip {
+  font: inherit;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--rule);
+  padding: 4px 10px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.dock-skip:hover,
+.dock-skip:focus-visible {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--bg);
+  outline: none;
+}
+
 .dock-go-note {
   position: relative;
   z-index: 2;
