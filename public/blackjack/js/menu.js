@@ -20,6 +20,7 @@ export class MenuScene {
     const a = this.app;
     return [
       { label: "Play", style: "gold", icon: "play", fn: () => a.startPlay(), key: "p" },
+      { label: "Play online", style: "dark", icon: "cards", fn: () => a.playOnline(), key: "o" },
       { label: "Statistics", style: "dark", icon: "stats", fn: () => a.goto("stats", { back: "menu" }), key: "s" },
       { label: "Settings", style: "dark", icon: "gear", fn: () => a.goto("settings", { back: "menu" }), key: "e" },
       { label: "Quit", style: "dark", icon: "quit", fn: () => a.quit(), key: "q" },

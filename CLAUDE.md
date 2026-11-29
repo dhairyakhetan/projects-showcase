@@ -119,6 +119,22 @@ next.config.ts                experimental.globalNotFound + file tracing for /po
     both a basic-strategy and a random player; 100% is perfect unless the player
     surrenders (counts as a loss). The table shows `WIN RATE n%` and Statistics says
     it, so it is never hidden. `Shoe.draw(inPlay, ctx)` is the only engine hook.
+  - **Play online** (menu → "Play online", added 29 Nov 2026): two people, no bots. One
+    picks **Dealer**, the other **Player**; each screen is drawn for that role (the dealer's
+    felt is rotated 180°, with the player's hole-card view hidden and a HOUSE readout; the
+    player sees their own balance and the action buttons). Client: `public/blackjack/js/online.js`
+    (`OnlineScene extends TableScene`, geometry via `this.geo`) and `net.js`. Server:
+    `cloudflare/blackjack/` (Durable Object `Game`, one per 4-letter code, replays the engine
+    from a shoe snapshot; pure logic in `online.js`). **Deploy by hand**: in
+    `cloudflare/blackjack/` run `npx wrangler deploy`. `npm run test:blackjack-online` after any
+    server edit. Online is always fair: `luck.js` is never applied, and online chips are
+    separate from the local balance. Invite link: `/blackjack?table=ABCD`.
+  - **Unlimited bet**: max bet can be "No limit" (up to the whole balance, HALF button).
+    The chip rack is dynamic (`rackWindow` in `engine.js`): above $100k the $5 and $25 chips
+    drop off and $10K / $50K appear on the right, and so on up; big chips are drawn
+    procedurally (`drawChip` in `assets.js`).
+  - The loading overlay's invisible "Skip loading?" button used to swallow clicks after
+    loading (`#loading.done` now has `pointer-events: none`). `/poker`'s page likely has the same bug.
   - **Drawing** is one `<canvas>` in a 1600×900 design space (`core.js`: letterboxed
     with the felt filling the rest, one transform, so resize/rotate just work).
     Input is immediate-mode: every frame, buttons call `button()`/`app.hit()`, and
