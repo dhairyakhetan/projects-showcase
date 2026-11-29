@@ -7,6 +7,7 @@ import { shareLink } from "/blackjack/js/share.js";
 import { drawAvatar, parse, faceOf } from "./avatar.js";
 import { TablePanel } from "./panel.js";
 import { isPhone, isUpright, ui, designUi, phoneBox } from "./ui.js";
+import { askMoney } from "/blackjack/js/money.js";
 
 const PLATE_W = 206, PLATE_H = 62;   // a seat's plate in its own units; phones scale the whole seat down
 // plate centres by seat relative to you: bottom, lower-left, upper-left, top, upper-right, lower-right
@@ -21,7 +22,6 @@ const DESKTOP = {
 };
 const DENOMS = [5000, 1000, 500, 100, 25, 5, 1];
 
-const CASH = [500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 250000, 1000000];
 const fmt = (n) => "$" + Math.round(n).toLocaleString("en-US");
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const now = () => performance.now();
@@ -97,24 +97,23 @@ export class TableScene {
   async editChips(i) {
     const p = this.s.seats[i];
     if (!p) return;
-    const v = await this.app.ask({ label: `How much cash should ${p.name} have?`, value: String(p.chips), max: 9 });
-    if (v === null || !this.alive) return;
-    const n = Math.floor(Number(String(v).replace(/[$,\s]/g, "")));
-    if (!Number.isFinite(n) || n < 0 || n > 10000000) return this.app.toast("Use a number from 0 to 10,000,000", "bad");
+    const n = await askMoney(this.app, { label: `How much cash should ${p.name} have?`, value: p.chips, min: 0, max: 10000000 });
+    if (n === null || !this.alive) return;
     this.net.send({ t: "chips", seat: i, chips: n });
     if (this.s.hand && this.s.hand.phase !== "done" && p.inHand && !p.folded) this.app.toast(`${p.name} gets ${fmt(n)} when this hand ends`, "info", 2.5);
   }
   reqCash(r) { return (this.cash ||= {})[r.rid] ?? this.s.cfg.stack; }
-  stepCash(r, d) {
-    const v = this.reqCash(r);
-    const i = d > 0 ? CASH.findIndex((c) => c > v) : CASH.findLastIndex((c) => c < v);
-    if (i >= 0) this.cash[r.rid] = CASH[i];
-    this.app.invalidate();
-  }
   async typeCash(r) {
-    const v = await this.app.ask({ label: `Starting cash for ${r.name}`, value: String(this.reqCash(r)), max: 9 });
-    const n = Math.floor(Number(String(v ?? "").replace(/[$,\s]/g, "")));
-    if (v !== null && Number.isFinite(n) && n > 0 && n <= 10000000) { this.cash[r.rid] = n; this.app.invalidate(); }
+    const n = await askMoney(this.app, { label: `Starting cash for ${r.name}`, value: this.reqCash(r), min: 1, max: 10000000 });
+    if (n !== null) { (this.cash ||= {})[r.rid] = n; this.app.invalidate(); }
+  }
+  /** Owner's settings: the minimum bet or the starting cash, typed. */
+  async typeCfg(key) {
+    const c = this.s.cfg, bb = key === "bb";
+    const n = await askMoney(this.app, bb
+      ? { label: "Minimum bet. The two players before the dealer put in half of it, then all of it, to start each hand.", value: c.bb, min: 2, max: 1000000 }
+      : { label: "Starting cash for new players (you can still change it when you let someone in).", value: c.stack, min: 100, max: 10000000 });
+    if (n !== null && this.alive) this.net.send({ t: "settings", [key]: n });
   }
 
   async closeTable() {
@@ -366,11 +365,9 @@ export class TableScene {
     u.text("wants to join your table", tx, ay + (phone ? 12 : 16), { size: phone ? 12.5 : 15, color: "#d6ccb2", align: "left", shadow: null });
     // starting cash, which the owner picks
     const sy = top + (phone ? 122 : 178), bh = phone ? 40 : 46;
-    u.text("STARTING CASH", left + 16, sy - (phone ? 30 : 38), { size: phone ? 10.5 : 12, weight: "bold", family: "num", color: "#c9a85a", align: "left", shadow: null });
-    u.button({ id: "rq-", x: left + 16 + bh / 2, y: sy, w: bh, h: bh, label: "−", style: "dark", size: 22, fn: () => this.stepCash(r, -1) });
-    const cashW = tall ? cw - 32 - 2 * bh - 16 : phone ? 100 : 140;
-    u.button({ id: "rq-cash", x: left + 16 + bh + 8 + cashW / 2, y: sy, w: cashW, h: bh, label: fmt(cash), style: "ghost", size: phone ? 14 : 17, fn: () => this.typeCash(r) });
-    u.button({ id: "rq+", x: left + 16 + bh * 1.5 + 16 + cashW, y: sy, w: bh, h: bh, label: "+", style: "dark", size: 22, fn: () => this.stepCash(r, 1) });
+    u.text("STARTING CASH  ·  TAP TO CHANGE", left + 16, sy - (phone ? 30 : 38), { size: phone ? 10.5 : 12, weight: "bold", family: "num", color: "#c9a85a", align: "left", shadow: null });
+    const cashW = tall ? cw - 32 : phone ? cw - 32 - 2 * (phone ? 92 : 120) - 16 : 230;
+    u.button({ id: "rq-cash", x: left + 16 + cashW / 2, y: sy, w: cashW, h: bh, label: `${fmt(cash)}  ✎`, style: "ghost", size: phone ? 15 : 18, fn: () => this.typeCash(r) });
     const bw = tall ? (cw - 40) / 2 : phone ? 92 : 120, by = tall ? sy + 54 : sy;
     u.button({ id: "rq-yes", x: left + cw - 16 - bw / 2, y: by, w: bw, h: bh, label: "Let in", style: "green", size: phone ? 14 : 16, fn: () => { this.net.send({ t: "admit", rid: r.rid, chips: cash }); this.sound("pop", 0.6); } });
     u.button({ id: "rq-no", x: left + cw - 16 - bw * 1.5 - 8, y: by, w: bw, h: bh, label: "Not now", style: "dark", size: phone ? 13 : 15, fn: () => this.net.send({ t: "deny", rid: r.rid }) });

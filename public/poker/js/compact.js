@@ -72,13 +72,20 @@ export function displayTab(u, x, y, w, h, host) {
   slider(u, { id: "d-vol", name: "Volume", val: s.volume, x: c2, y: y + rh * 2, w: cw, set: (v) => { s.volume = Math.round(v * 20) / 20; st.save(); app.invalidate(); } });
   seg(u, { id: "d-anim", name: "Animation speed", opts: [["relaxed", "Relaxed"], ["normal", "Normal"], ["fast", "Fast"], ["turbo", "Turbo"]], val: s.anim_speed, x: c1, y: y + rh * 3, w, set: (v) => { s.anim_speed = v; st.save(); } });
   void h;
+  return rh * 4;
 }
 
-const SB = [5, 10, 25, 50, 100, 500], STACKS = [1000, 2000, 5000, 10000, 20000, 100000], TIMERS = [15, 30, 60, 90], EDGES = [0, 0.6, 0.8, 0.9, 1];
-const cycle = (list, v, d) => list[(list.indexOf(v) + d + list.length) % list.length];
+const EDGES = [0, 0.6, 0.8, 0.9, 1];
 
+/** A tap-to-type amount: the value in a wide field with a pencil. */
+function moneyField(u, { id, name, val, x, y, w, enabled, fn }) {
+  label(u, name.toUpperCase(), x, y);
+  u.button({ id, x: x + w / 2, y: y + 26, w, h: 38, label: `${fmt(val)}  ✎`, style: "ghost", size: 15, enabled, fn });
+}
+
+/** The table's rules. Returns the height used, so the sheet can scroll. */
 export function tableTab(u, sc, x, y, w, h, isHost) {
-  const s = sc.s, cfg = s.cfg, owner = s.seats[s.host], send = (k, list, d) => () => sc.net.send({ t: "settings", [k]: cycle(list, cfg[k], d) });
+  const s = sc.s, cfg = s.cfg, owner = s.seats[s.host], send = (k) => (v) => sc.net.send({ t: "settings", [k]: v });
   const narrow = w < 420, hh = narrow ? 104 : 54;   // upright: the owner on one line, the buttons under it
   u.panel(x, y, w, hh, { r: 12, fill: "rgba(30,26,12,0.9)", border: "rgba(233,196,106,0.5)", bw: 1.2 });
   if (owner) u.avatar(parse(faceOf(owner)), x + 32, y + 27, 40, "#e9c46a");
@@ -93,21 +100,26 @@ export function tableTab(u, sc, x, y, w, h, isHost) {
     u.button({ id: "p-invite", x: x + w - (isHost ? 258 : 80), y: y + 27, w: isHost ? 120 : 140, h: 38, label: isHost ? "Copy link" : "Copy invite link", style: "dark", size: 13, fn: () => sc.invite() });
     if (isHost) u.button({ id: "p-close", x: x + w - 66, y: y + 27, w: 112, h: 38, label: "Close table", style: "red", size: 13, fn: () => sc.closeTable() });
   }
-  const secret = isHost && sc.secretOpen, rows = secret ? 4 : 3;
-  const cw = (w - 20) / 2, rh = Math.min(narrow ? 74 : 66, (h - hh - 18) / rows), y0 = y + hh + 12, c = [x, x + cw + 20];
-  const cell = (i) => ({ x: c[i % 2], y: y0 + Math.floor(i / 2) * rh, w: cw });
+  // every option is visible as a pill (one tap), and amounts are typed; two columns when sideways
+  const cols = narrow ? 1 : 2, cw = (w - (cols - 1) * 20) / cols, rh = 68, y0 = y + hh + 16;
+  const cell = (i) => ({ x: x + (i % cols) * (cw + 20), y: y0 + Math.floor(i / cols) * rh, w: cw });
   const edge = Number(cfg.ownerEdge === true ? 0.8 : cfg.ownerEdge) || 0;
-  stepper(u, { id: "c-sb", name: "Minimum bet", text: fmt(cfg.bb), ...cell(0), enabled: isHost, prev: send("sb", SB, -1), next: send("sb", SB, 1) });
-  stepper(u, { id: "c-st", name: "Starting cash", text: fmt(cfg.stack), ...cell(1), enabled: isHost, prev: send("stack", STACKS, -1), next: send("stack", STACKS, 1) });
-  stepper(u, { id: "c-ts", name: "Time to decide", text: cfg.turnSecs + " seconds", ...cell(2), enabled: isHost, prev: send("turnSecs", TIMERS, -1), next: send("turnSecs", TIMERS, 1) });
-  stepper(u, { id: "c-bs", name: "Bot speed", text: cfg.botSpeed, ...cell(3), enabled: isHost, prev: send("botSpeed", ["fast", "normal", "slow"], -1), next: send("botSpeed", ["fast", "normal", "slow"], 1) });
-  stepper(u, { id: "c-by", name: "Bot style", text: cfg.botStyle, ...cell(4), enabled: isHost, prev: send("botStyle", ["careful", "balanced", "wild"], -1), next: send("botStyle", ["careful", "balanced", "wild"], 1) });
-  stepper(u, { id: "c-rb", name: "Buy back in", text: cfg.rebuys ? "Yes" : "No", ...cell(5), enabled: isHost, prev: send("rebuys", [true, false], 1), next: send("rebuys", [true, false], 1) });
-  if (secret) stepper(u, { id: "c-oe", name: "House edge (only you see this)", text: edge ? `You win ~${Math.round(edge * 100)}%` : "Off", ...cell(6),
-    prev: () => sc.net.send({ t: "settings", ownerEdge: cycle(EDGES, edge, -1) }), next: () => sc.net.send({ t: "settings", ownerEdge: cycle(EDGES, edge, 1) }) });
-  if (secret) stepper(u, { id: "c-pk", name: "See their cards (only you)", text: cfg.ownerPeek ? "On" : "Off", ...cell(7),
-    prev: () => sc.net.send({ t: "settings", ownerPeek: !cfg.ownerPeek }), next: () => sc.net.send({ t: "settings", ownerPeek: !cfg.ownerPeek }) });
-  if (!isHost) u.text(`Only ${owner?.name || "the owner"} can change these.`, x, y + h - 4, { size: 12, color: "#a99f88", align: "left", shadow: null });
+  const rows = [
+    (c) => moneyField(u, { id: "c-bb", name: "Minimum bet", val: cfg.bb, ...c, enabled: isHost, fn: () => sc.typeCfg("bb") }),
+    (c) => moneyField(u, { id: "c-st", name: "Starting cash", val: cfg.stack, ...c, enabled: isHost, fn: () => sc.typeCfg("stack") }),
+    (c) => seg(u, { id: "c-ts", name: "Time to decide", opts: [15, 30, 60, 90].map((v) => [v, v + " sec"]), val: cfg.turnSecs, ...c, enabled: isHost, set: send("turnSecs") }),
+    (c) => seg(u, { id: "c-rb", name: "Buy back in when out", opts: [[true, "Yes"], [false, "No"]], val: cfg.rebuys, ...c, enabled: isHost, set: send("rebuys") }),
+    (c) => seg(u, { id: "c-bs", name: "Bot speed", opts: [["fast", "Fast"], ["normal", "Normal"], ["slow", "Slow"]], val: cfg.botSpeed, ...c, enabled: isHost, set: send("botSpeed") }),
+    (c) => seg(u, { id: "c-by", name: "Bot style", opts: [["careful", "Careful"], ["balanced", "Balanced"], ["wild", "Wild"]], val: cfg.botStyle, ...c, enabled: isHost, set: send("botStyle") }),
+  ];
+  if (isHost && sc.secretOpen) rows.push(
+    (c) => seg(u, { id: "c-oe", name: "House edge (only you see this)", opts: EDGES.map((v) => [v, v ? Math.round(v * 100) + "%" : "Off"]), val: edge, ...c, set: send("ownerEdge") }),
+    (c) => seg(u, { id: "c-pk", name: "See their cards (only you)", opts: [[false, "Off"], [true, "On"]], val: cfg.ownerPeek === true, ...c, set: send("ownerPeek") }),
+  );
+  rows.forEach((r, i) => r(cell(i)));
+  const end = y0 + Math.ceil(rows.length / cols) * rh;
+  u.text(isHost ? "Changes apply from the next hand." : `Only ${owner?.name || "the owner"} can change these.`, x, end + 4, { size: 12, color: "#a99f88", align: "left", shadow: null });
+  return end + 20 - y;
 }
 
 /** Upright: one player per row; their name on top, the owner's buttons underneath. */
@@ -130,6 +142,7 @@ function playersColumn(u, sc, x, y, w, h, isHost) {
   });
   if (isHost) u.button({ id: "p-addbot", x: x + w / 2, y: y + seated.length * (rh + 6) + 24, w: 160, h: 40, label: "Add a bot", icon: "hint", style: "dark", size: 13, iconSize: 15, enabled: s.seats.some((p) => !p), fn: () => sc.net.send({ t: "bot" }) });
   void h;
+  return seated.length * (rh + 6) + (isHost ? 50 : 0);
 }
 
 export function playersTab(u, sc, x, y, w, h, isHost) {
@@ -149,8 +162,9 @@ export function playersTab(u, sc, x, y, w, h, isHost) {
       u.button({ id: "rm" + i, x: cx + cw - 34, y: cy, w: 56, h: 36, label: "Kick", style: "red", size: 12, fn: () => sc.net.send({ t: "kick", seat: i }) });
     }
   });
-  if (isHost) u.button({ id: "p-addbot", x: x + 80, y: y + 3 * rh + 22, w: 150, h: 38, label: "Add a bot", icon: "hint", style: "dark", size: 13, iconSize: 15, enabled: s.seats.some((p) => !p), fn: () => sc.net.send({ t: "bot" }) });
+  if (isHost) u.button({ id: "p-addbot", x: x + 80, y: y + Math.ceil(seated.length / 2) * rh + 22, w: 150, h: 38, label: "Add a bot", icon: "hint", style: "dark", size: 13, iconSize: 15, enabled: s.seats.some((p) => !p), fn: () => sc.net.send({ t: "bot" }) });
   void app;
+  return Math.ceil(seated.length / 2) * rh + (isHost ? 50 : 0);
 }
 
 /** The whole settings sheet for a phone: edge to edge, tabs on top. */
@@ -160,17 +174,32 @@ export function compactPanel(u, sc, panelObj) {
   app.hit({ id: "pbg", x: 800, y: 450, w: 8000, h: 6000, press: () => {}, fn: () => {} });
   const m = 6, w = u.W - m * 2, h = u.H - m * 2;
   u.panel(m, m, w, h, { r: 14, fill: "rgba(14,16,19,0.98)", border: "rgba(233,196,106,0.7)", shadow: true });
-  // upright, Close shrinks to an × so the five tabs keep readable labels
+  // the page scrolls under the tabs when it's taller than the sheet; tabs are drawn last so they
+  // stay on top and catch taps before anything scrolled underneath them
   const narrow = w < 420, closeW = narrow ? 40 : 72, gap = narrow ? 4 : 6;
+  const x = m + 16, top = m + 58, cw = w - 32, ch = h - 62;
+  const ctx = app.ctx, scroll = panelObj.scroll || 0;
+  app.hit({ id: "p-scroll", x: u.X(m + w / 2), y: u.Y(top + ch / 2), w: w * u.f, h: ch * u.f, pad: 0,
+    press: (px, py) => { panelObj.lastY = py; }, drag: (px, py) => { if (panelObj.lastY != null) { panelObj.scroll = (panelObj.scroll || 0) - (py - panelObj.lastY) / u.f; panelObj.lastY = py; app.invalidate(); } } });
+  ctx.save(); ctx.beginPath(); ctx.rect(u.X(m), u.Y(top), w * u.f, ch * u.f); ctx.clip();
+  const y = top + 6 - scroll;
+  let used;
+  if (panelObj.tab === "table") used = tableTab(u, sc, x, y, cw, ch, isHost);
+  else if (panelObj.tab === "players") used = playersTab(u, sc, x, y, cw, ch, isHost);
+  else if (panelObj.tab === "avatar") avatarPicker(u, x, y, cw, ch - 6, (v) => sc.net.send({ t: "avatar", v }));
+  else if (panelObj.tab === "rules") used = rulesView(u, x, y, cw, ch - 6);
+  else used = displayTab(u, x, y, cw, ch, { rename: () => sc.rename() });
+  ctx.restore();
+  const room = Math.max(0, (used || 0) + 16 - ch);
+  panelObj.scroll = Math.max(0, Math.min(room, panelObj.scroll || 0));
+  if (room > 0) {   // a thin bar shows there's more below
+    const bh = ch * (ch / (ch + room)), by = top + (ch - bh) * (panelObj.scroll / room);
+    u.rrect(m + w - 6, by, 3, bh, 1.5); ctx.fillStyle = "rgba(233,196,106,0.5)"; ctx.fill();
+  }
+  u.rrect(m + 1, m + 1, w - 2, top - m - 1, 13); ctx.fillStyle = "rgba(14,16,19,1)"; ctx.fill();
   const tabs = [["table", "Table"], ["players", "Players"], ["avatar", "Avatar"], ["display", "Display"], ["rules", "Rules"]], tw = Math.min(100, (w - 20 - closeW - 8 - gap * 4) / 5);
-  tabs.forEach(([id, name], i) => u.button({ id: "tab-" + id, x: m + 10 + tw / 2 + i * (tw + gap), y: m + 28, w: tw, h: 40, label: name, style: panelObj.tab === id ? "gold" : "dark", size: narrow ? 12 : 13.5, fn: () => { panelObj.tab = id; app.invalidate(); } }));
+  tabs.forEach(([id, name], i) => u.button({ id: "tab-" + id, x: m + 10 + tw / 2 + i * (tw + gap), y: m + 28, w: tw, h: 40, label: name, style: panelObj.tab === id ? "gold" : "dark", size: narrow ? 12 : 13.5, fn: () => { panelObj.tab = id; panelObj.scroll = 0; app.invalidate(); } }));
   u.button({ id: "pclose", x: m + w - 10 - closeW / 2, y: m + 28, w: closeW, h: 40, label: narrow ? undefined : "Close", icon: narrow ? "close" : undefined, iconSize: 16, style: "ghost", size: 13.5, fn: () => panelObj.close() });
-  const x = m + 16, y = m + 62, cw = w - 32, ch = h - 70;
-  if (panelObj.tab === "table") tableTab(u, sc, x, y, cw, ch, isHost);
-  else if (panelObj.tab === "players") playersTab(u, sc, x, y, cw, ch, isHost);
-  else if (panelObj.tab === "avatar") avatarPicker(u, x, y, cw, ch, (v) => sc.net.send({ t: "avatar", v }));
-  else if (panelObj.tab === "rules") rulesView(u, x, y, cw, ch);
-  else displayTab(u, x, y, cw, ch, { rename: () => sc.rename() });
 }
 
 /** Display options in one column, for a phone held upright. */
@@ -184,4 +213,5 @@ function displayColumn(u, x, y, w, host) {
   seg(u, { id: "d-snd", name: "Sound", opts: [[false, "On"], [true, "Off"]], val: !!s.muted, x, y: y + rh * 4, w, set: (v) => { s.muted = v; st.save(); } });
   slider(u, { id: "d-vol", name: "Volume", val: s.volume, x, y: y + rh * 5, w, set: (v) => { s.volume = Math.round(v * 20) / 20; st.save(); app.invalidate(); } });
   seg(u, { id: "d-anim", name: "Animation speed", opts: [["relaxed", "Relaxed"], ["normal", "Normal"], ["fast", "Fast"], ["turbo", "Turbo"]], val: s.anim_speed, x, y: y + rh * 6, w, set: (v) => { s.anim_speed = v; st.save(); } });
+  return rh * 7;
 }

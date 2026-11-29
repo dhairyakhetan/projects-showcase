@@ -47,10 +47,10 @@ export function rulesView(u, x, y, w, h) {
       lines.forEach((l, k) => u.text(l, x + size * 2.2, cy + size * 0.6 + k * lh, { size, color: "#f0e8d4", align: "left", shadow: null }));
       cy += lines.length * lh + (compact ? 8 : 14);
     });
-    return;
+    return cy - y;
   }
-  // best hands, best first, in two columns
-  const rowsPer = 5, colW = (w - 20) / 2, rh = Math.min(avail / rowsPer, compact ? 60 : 96);
+  // best hands, best first, in two columns (one on a phone held upright, which scrolls)
+  const one = w < 420, rowsPer = one ? 10 : 5, colW = one ? w : (w - 20) / 2, rh = one ? 62 : Math.min(avail / rowsPer, compact ? 60 : 96);
   const cardH = rh * 0.78, cardW = cardH * 0.75, scale = (cardW * u.f) / 129;
   HANDS.forEach(([name, cards, note], i) => {
     const col = Math.floor(i / rowsPer), row = i % rowsPer, rx = x + col * (colW + 20), ry = top + row * rh + rh / 2;
@@ -58,4 +58,5 @@ export function rulesView(u, x, y, w, h) {
     u.text(note, rx, ry + (compact ? 9 : 13), { size: compact ? 10.5 : 13, color: "#bfb494", align: "left", shadow: null, maxW: colW * 0.42 });
     cards.split(" ").forEach((c, k) => app.assets.card(app.ctx, c, u.X(rx + colW * 0.44 + cardW / 2 + k * (cardW + 3)), u.Y(ry), { scale, fourColor: s.four_color }));
   });
+  return top - y + rowsPer * rh;
 }

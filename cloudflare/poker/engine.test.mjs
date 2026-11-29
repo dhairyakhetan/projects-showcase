@@ -246,9 +246,18 @@ for (const players of [2, 3, 4, 5, 6]) {
 // ------------------------------------------------------------------ settings, avatars, leaving, bots waiting for a human
 {
   const t = table(["A", "B", "C"]);
-  eq(E.setCfg(t, { sb: 25, turnSecs: 60, botStyle: "wild" }), true);
+  eq(E.setCfg(t, { bb: 50, turnSecs: 60, botStyle: "wild" }), true);
   eq([t.cfg.sb, t.cfg.bb, t.cfg.turnSecs, t.cfg.botStyle], [25, 50, 60, "wild"]);
-  eq(E.setCfg(t, { sb: 7, turnSecs: 1, stack: "lots", rebuys: "no" }), false, "values outside the allowed lists are ignored");
+  eq(E.setCfg(t, { bb: 75 }), true, "any minimum bet can be typed");
+  eq([t.cfg.sb, t.cfg.bb], [37, 75]);
+  eq(E.setCfg(t, { stack: 123456 }), true); eq(t.cfg.stack, 123456);
+  eq(E.setCfg(t, { bb: 1, turnSecs: 1, stack: "lots", rebuys: "no" }), false, "values outside the allowed ranges are ignored");
+  eq(E.setCfg(t, { stack: 99 }), false); eq(E.setCfg(t, { stack: E.MAX_CHIPS + 1 }), false); eq(E.setCfg(t, { bb: E.MAX_CHIPS }), false);
+  eq(E.stakeCfg(25000), { sb: 125, bb: 250, stack: 25000 }, "typed starting cash: min bet is 1%");
+  eq(E.stakeCfg(150), { sb: 1, bb: 2, stack: 150 });
+  eq(E.stakeCfg("mid"), { sb: 50, bb: 100, stack: 10000 }, "named stakes still work");
+  eq(E.stakeCfg(50), { sb: 10, bb: 20, stack: 2000 }, "too small falls back");
+  eq(E.newTable("CASH", 5000000).cfg.stack, 5000000);
   eq(E.cleanAvatar(0), 0); eq(E.cleanAvatar(13271039), 13271039); eq(E.cleanAvatar("4182903"), 4182903);
   eq(E.cleanAvatar(13271040), null); eq(E.cleanAvatar(-1), null); eq(E.cleanAvatar("bot"), null, "no player can pick the robot");
   eq(E.cleanAvatar("1-2-3"), null); eq(E.cleanAvatar(1.5), null);

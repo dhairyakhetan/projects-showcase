@@ -20,8 +20,6 @@ export const cleanAvatar = (v) => {
 };
 
 export const SETTING_CHOICES = {
-  sb: [5, 10, 25, 50, 100, 500],
-  stack: [1000, 2000, 5000, 10000, 20000, 100000],
   turnSecs: [15, 30, 60, 90],
   botSpeed: ["fast", "normal", "slow"],
   botStyle: ["careful", "balanced", "wild"],
@@ -142,8 +140,16 @@ export function handName(score) {
 }
 
 // ------------------------------------------------------------------ table
+/** Blinds and starting cash from a named stake, or from typed starting cash: the minimum bet is 1% of it. */
+export function stakeCfg(stake) {
+  const n = Math.floor(Number(stake));
+  if (!(Number.isFinite(n) && n >= 100 && n <= MAX_CHIPS)) return { ...(STAKES[stake] || STAKES.low) };
+  const bb = Math.max(2, Math.round(n / 100));
+  return { sb: Math.max(1, Math.floor(bb / 2)), bb, stack: n };
+}
+
 export function newTable(code, stake = "low") {
-  const cfg = { ...(STAKES[stake] || STAKES.low), turnSecs: 30, botSpeed: "normal", botStyle: "balanced", rebuys: true, ownerEdge: 0, ownerPeek: false };
+  const cfg = { ...stakeCfg(stake), turnSecs: 30, botSpeed: "normal", botStyle: "balanced", rebuys: true, ownerEdge: 0, ownerPeek: false };
   return { code, cfg, v: 0, host: -1, started: false, button: -1, seats: Array(SEATS).fill(null), hand: null, next: null, log: [], handNo: 0 };
 }
 
@@ -159,6 +165,11 @@ export function nameTaken(t, name, except = -1) {
 /** Host-only changes, checked against the allowed choices. Takes effect from the next hand. */
 export function setCfg(t, patch) {
   let changed = false;
+  // typed amounts: the minimum bet (the big blind; the small blind is half of it) and the starting cash
+  const bb = Math.floor(Number(patch.bb)), stack = Math.floor(Number(patch.stack));
+  if ("bb" in patch && Number.isFinite(bb) && bb >= 2 && bb <= MAX_CHIPS / 10 && bb !== t.cfg.bb) { t.cfg.bb = bb; t.cfg.sb = Math.max(1, Math.floor(bb / 2)); changed = true; }
+  if ("stack" in patch && Number.isFinite(stack) && stack >= 100 && stack <= MAX_CHIPS && stack !== t.cfg.stack) { t.cfg.stack = stack; changed = true; }
+  if (changed) { say(t, "Table settings changed"); changed = "said"; }
   for (const [k, list] of Object.entries(SETTING_CHOICES)) {
     if (!(k in patch) || !list.includes(patch[k]) || t.cfg[k] === patch[k]) continue;
     t.cfg[k] = patch[k]; changed = true;

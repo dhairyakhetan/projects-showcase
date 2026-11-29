@@ -5,6 +5,7 @@ import { button, panel, roundRect } from "./core.js";
 import { Rules, fmtMoney, NO_LIMIT } from "./engine.js";
 import { PRESETS } from "./store.js";
 import { pageHeader } from "./stats.js";
+import { askMoney } from "./money.js";
 
 const FELTS = { green: "#1e804a", blue: "#1e609e", red: "#96202c", purple: "#60348c", black: "#3e4248" };
 const BACKS = { red: "#a81a22", blue: "#2048a0", black: "#2c2c34", green: "#166e40", purple: "#683096" };
@@ -53,9 +54,9 @@ export class SettingsScene {
       { label: "Hole card", sub: "European dealers take no hole card", ...seg("peek", [[true, "US (peek)"], [false, "European"]], r.peek, (v) => this.setRule("peek", v)) },
       { label: "Shuffle when", sub: "Share of the shoe dealt first", ...seg("pen", [[0.5, "50%"], [0.65, "65%"], [0.75, "75%"], [0.85, "85%"]], r.penetration, (v) => this.setRule("penetration", v)) },
       { label: "Double down on", sub: "", ...seg("dbl", [["any", "Any 2"], ["9-11", "9 – 11"], ["10-11", "10 – 11"]], r.double_on, (v) => this.setRule("double_on", v)) },
-      { label: "Minimum bet", sub: "", ...seg("min", [[500, "$5"], [1000, "$10"], [2500, "$25"], [10000, "$100"]], r.min_bet, (v) => this.setRule("min_bet", v)) },
+      { label: "Minimum bet", sub: "The smallest bet the table takes", money: { id: "min", val: r.min_bet, min: 1, max: 10000, set: (v) => this.setRule("min_bet", v) } },
       { label: "Double after split", sub: "Allowed to double a hand created by a split", ...tog("das", r.das, (v) => this.setRule("das", v)) },
-      { label: "Maximum bet", sub: "No limit means your whole balance", ...seg("max", [[50000, "$500"], [100000, "$1K"], [500000, "$5K"], [1000000, "$10K"], [NO_LIMIT, "No limit"]], r.max_bet, (v) => this.setRule("max_bet", v)) },
+      { label: "Maximum bet", sub: "No limit means your whole balance", money: { id: "max", val: r.max_bet, min: Math.max(1, r.min_bet / 100), max: 100000000, noLimit: true, set: (v) => this.setRule("max_bet", v) } },
       { label: "Split up to", sub: "", ...seg("hands", [[2, "2 hands"], [3, "3 hands"], [4, "4 hands"]], r.max_hands, (v) => this.setRule("max_hands", v)) },
       { label: "Insurance offered", sub: "Side bet when the dealer shows an Ace", ...tog("ins", r.insurance, (v) => this.setRule("insurance", v)) },
       { label: "Late surrender", sub: "Give up half your bet", ...tog("sur", r.surrender, (v) => this.setRule("surrender", v)) },
@@ -68,7 +69,7 @@ export class SettingsScene {
       { label: "Win rate", sub: "Normal is a fair shuffle. Others stack the cards so you win about that often (surrender still counts as a loss).", ...seg("wr", [["normal", "Normal"], [0.6, "60%"], [0.8, "80%"], [0.9, "90%"], [1, "100%"]], s.win_rate, (v) => { st.luck = { rounds: 0, wins: 0 }; this.set("win_rate", v); }) },
       { label: "Hints", sub: "Basic-strategy help while you play", ...seg("hints", [["off", "Off"], ["button", "Hint button"], ["coach", "Coach"]], s.hints, (v) => this.set("hints", v)) },
       { label: "Walk-in intro", sub: "The animation when you press Play", ...seg("intro", [["always", "Every time"], ["session", "Once per launch"], ["never", "Never"]], s.intro, (v) => this.set("intro", v)) },
-      { label: "Fresh bankroll", sub: "Amount you get when you refill or reset", ...seg("bank", [[100000, "$1,000"], [1000000, "$10,000"], [10000000, "$100,000"], [100000000, "$1,000,000"]], s.start_bankroll, (v) => this.set("start_bankroll", v)) },
+      { label: "Fresh bankroll", sub: "Amount you get when you refill or reset", money: { id: "bank", val: s.start_bankroll, min: 100, max: 100000000, set: (v) => this.set("start_bankroll", v) } },
       { label: "Show hand totals", sub: "Badges with the total of each hand", ...tog("tot", s.show_totals, (v) => this.set("show_totals", v)) },
       { label: "Show card count", sub: "Hi-Lo running & true count for practice", ...tog("cnt", s.show_count, (v) => this.set("show_count", v)) },
       { label: "Confirm before leaving", sub: "Ask first if you leave in the middle of a hand", ...tog("conf", s.confirm_leave, (v) => this.set("confirm_leave", v)) },
@@ -113,6 +114,16 @@ export class SettingsScene {
       x += w;
     });
   }
+  /** An amount you type (money.js): the value with a pencil; it opens the number box with its slider. */
+  money(id, xr, y, row, k) {
+    const a = this.app, m = row.money, w = 190 * k, unlimited = m.noLimit && m.val >= NO_LIMIT / 2;
+    button(a, { id, x: xr - w / 2, y, w, h: 40 * k, label: `${unlimited ? "No limit" : fmtMoney(m.val)}  ✎`, style: "ghost", size: 15 * k, fn: async () => {
+      const v = await askMoney(a, { label: row.label + (row.sub ? `. ${row.sub}.` : ""), value: unlimited ? m.max : Math.round(m.val / 100), min: m.min, max: m.max, extra: m.noLimit ? [["No limit", "none"]] : [] });
+      if (v === null || !this.alive) return;
+      m.set(v === "none" ? NO_LIMIT : v * 100);
+      a.sound.play("click", 0.5);
+    } });
+  }
   toggle(id, xr, y, val, set, k) {
     const a = this.app, { ctx } = a, w = 58 * k, h = 30 * k, x = xr - w;
     roundRect(ctx, x, y - h / 2, w, h, h / 2); ctx.fillStyle = val ? "#2f9e58" : "#3a3f47"; ctx.fill();
@@ -150,10 +161,12 @@ export class SettingsScene {
     if (row.slider) return [316 * k, 30 * k];
     if (row.swatches) { const n = Object.keys(row.swatches.map).length; return [n * 34 * k + (n - 1) * 14 * k, 34 * k]; }
     if (row.btn) return [160 * k, 42 * k];
+    if (row.money) return [190 * k, 40 * k];
     return [0, 0];
   }
 
   draw(ctx) {
+    if (this.upright) return this.drawUpright(ctx);
     const a = this.app, k = a.touchK, [vx0, vy0, vx1, vy1] = a.view;
     // text grows with the controls on a phone; on a laptop or tablet it stays as designed
     const tk = k > 1.6 ? k * 0.92 : Math.min(k, 1.2);
@@ -168,8 +181,29 @@ export class SettingsScene {
       button(a, { id: "tab-" + id, x: tx, y: top + i * (th + tgap), w: tw, h: th, label, icon, size: 15 * k, iconSize: 17 * k, style: this.tab === id ? "gold" : "ghost", fn: () => { if (this.tab !== id) { this.tab = id; this.scroll = 0; this.swap = performance.now(); } a.invalidate(); } });
     });
 
-    // content panel
-    const px0 = tx + tw / 2 + 24, px1 = vx1 - 24, py0 = 110, py1 = vy1 - 30;
+    this.content(ctx, tx + tw / 2 + 24, 110, vx1 - 24, vy1 - 30, k, tk, 30 * Math.min(k, 1.3));
+  }
+
+  /** A phone held upright: drawn at real size (one design unit is one CSS px, see fit), tabs across the top. */
+  fit(W, H, cssW, cssH) {
+    this.upright = cssH > cssW * 1.15 && cssW < 700;
+    return this.upright ? { S: W / cssW, ox: 0, oy: 0 } : null;
+  }
+  drawUpright(ctx) {
+    const a = this.app, [, , vx1, vy1] = a.view, W = vx1, k = 1.08;
+    const g = ctx.createLinearGradient(0, 0, 0, vy1); g.addColorStop(0, "#0b1a10"); g.addColorStop(1, "#050a07");
+    ctx.fillStyle = g; ctx.fillRect(-10, -10, W + 20, vy1 + 20);
+    button(a, { id: "back", x: 12 + 44, y: 30, w: 88, h: 40, label: "Back", icon: "back", style: "ghost", size: 14, iconSize: 15, fn: () => a.goto(this.back) });
+    a.text("Settings", W / 2 + 24, 31, { size: 26, weight: "bold", family: "display", color: "#f2d07a" });
+    const names = { rules: "Rules", game: "Game", sound: "Sound", display: "Display", data: "Data" };
+    const gap = 5, tw = (W - 24 - gap * (TABS.length - 1)) / TABS.length;
+    TABS.forEach(([id], i) => button(a, { id: "tab-" + id, x: 12 + tw / 2 + i * (tw + gap), y: 82, w: tw, h: 38, label: names[id], size: 12.5, style: this.tab === id ? "gold" : "dark",
+      fn: () => { if (this.tab !== id) { this.tab = id; this.scroll = 0; this.swap = performance.now(); } a.invalidate(); } }));
+    this.content(ctx, 8, 110, W - 8, vy1 - 8, k, 1.02, 14);
+  }
+
+  content(ctx, px0, py0, px1, py1, k, tk, pad) {
+    const a = this.app;
     panel(ctx, px0, py0, px1 - px0, py1 - py0, { r: 18, fill: "rgba(10,12,16,0.86)", border: "rgba(233,196,106,0.45)", bw: 1.4 });
     this.viewH = py1 - py0 - 20;
     a.hit({ id: "scrollarea", x: (px0 + px1) / 2, y: (py0 + py1) / 2, w: px1 - px0, h: py1 - py0, pad: 0,
@@ -182,7 +216,7 @@ export class SettingsScene {
     if (t < 1) { ctx.globalAlpha = e; a.invalidate(); }
     const y0 = py0 + 18 - this.scroll + (1 - e) * 24;
     let y = y0;
-    const pw = px1 - px0, pad = 30 * Math.min(k, 1.3);
+    const pw = px1 - px0;
     // presets above the rules
     if (this.tab === "rules") {
       a.text("PRESET TABLES", px0 + pad, y + 10 * tk, { size: 12.5 * tk, weight: "bold", color: "#c9a85a", align: "left", family: "num", shadow: null });
@@ -191,7 +225,7 @@ export class SettingsScene {
       const need = Math.max(...ids.map((id) => a.measure(PRESETS[id][0], { size, weight: "bold" }))) + 36 * k;
       const per = Math.max(1, Math.min(ids.length, Math.floor((pw - 2 * pad + 12) / (need + 12)))), lines = Math.ceil(ids.length / per);
       const bw = (pw - 2 * pad - (per - 1) * 12) / per;
-      ids.forEach((id, i) => button(a, { id: "pre-" + id, x: px0 + pad + bw / 2 + (i % per) * (bw + 12), y: y + bh / 2 + Math.floor(i / per) * (bh + 12), w: bw, h: bh, label: PRESETS[id][0], style: cur === id ? "gold" : "dark", size, fn: () => this.applyPreset(id) }));
+      ids.forEach((id, i) => (y + bh / 2 + Math.floor(i / per) * (bh + 12) - bh / 2 < py0 ? null : button(a, { id: "pre-" + id, x: px0 + pad + bw / 2 + (i % per) * (bw + 12), y: y + bh / 2 + Math.floor(i / per) * (bh + 12), w: bw, h: bh, label: PRESETS[id][0], style: cur === id ? "gold" : "dark", size, fn: () => this.applyPreset(id) })));
       y += lines * (bh + 12) + 4;
       const desc = cur !== "custom" && PRESETS[cur] ? PRESETS[cur][1] : "Custom rules: " + this.app.store.rules().short();
       y += a.paragraph(desc, px0 + pad, y, pw - 2 * pad, { size: 13.5 * (k > 1.6 ? tk : 1), color: "#d9cfb4", align: "left" }) + 20 * tk;
@@ -219,11 +253,15 @@ export class SettingsScene {
       if (rowTop + h < py0 - 20 || rowTop > py1 + 20) return;
       let cy, cx;
       if (side) { draw(rowTop + (h - tH) / 2); cy = rowTop + h / 2; cx = xr; }
-      else { draw(rowTop + 12 * k); cy = rowTop + 12 * k + tH + 8 * k + ch / 2; cx = xl + cw; }
-      if (row.seg) this.seg(`${this.tab}-${row.seg.id}`, cx, cy, row.seg.opts, row.seg.val, row.seg.set, k);
-      else if (row.tog) this.toggle(`${this.tab}-${row.tog.id}`, cx, cy, row.tog.val, row.tog.set, k);
-      else if (row.slider) this.slider(`${this.tab}-${row.slider.id}`, cx, cy, row.slider.val, row.slider.set, k);
-      else if (row.swatches) this.swatches(`${this.tab}-${row.swatches.id}`, cx, cy, row.swatches.map, row.swatches.val, row.swatches.set, k);
+      else { draw(rowTop + 12 * k); cy = rowTop + 12 * k + tH + 8 * k + ch / 2; cx = xl + Math.min(cw, w); }
+      const kc = side || cw <= w ? k : (k * w) / cw;      // a control wider than the column shrinks to fit
+      // a control scrolled under the panel's edge isn't drawn, so it can't catch taps meant for the tabs
+      if (cy - ch / 2 < py0 || cy + ch / 2 > py1) { ctx.fillStyle = "rgba(233,196,106,0.08)"; ctx.fillRect(xl, rowTop + h - 1, w, 1); return; }
+      if (row.seg) this.seg(`${this.tab}-${row.seg.id}`, cx, cy, row.seg.opts, row.seg.val, row.seg.set, kc);
+      else if (row.tog) this.toggle(`${this.tab}-${row.tog.id}`, cx, cy, row.tog.val, row.tog.set, kc);
+      else if (row.slider) this.slider(`${this.tab}-${row.slider.id}`, cx, cy, row.slider.val, row.slider.set, kc);
+      else if (row.swatches) this.swatches(`${this.tab}-${row.swatches.id}`, cx, cy, row.swatches.map, row.swatches.val, row.swatches.set, kc);
+      else if (row.money) this.money(`${this.tab}-${row.money.id}`, cx, cy, row, kc);
       else if (row.btn) button(a, { id: `${this.tab}-${row.label}`, x: cx - cw / 2, y: cy, w: cw, h: ch, label: row.btn.label, icon: row.btn.icon, style: row.btn.style || "dark", size: 15 * k, fn: row.btn.fn });
       // a hairline between rows
       ctx.fillStyle = "rgba(233,196,106,0.08)"; ctx.fillRect(xl, rowTop + h - 1, w, 1);

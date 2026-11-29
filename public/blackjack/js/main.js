@@ -11,7 +11,7 @@ import { StatsScene } from "./stats.js";
 import { SettingsScene } from "./settings.js";
 import { OnlineScene } from "./online.js";
 import { Net, identity, saveIdentity, newCode, rememberTable } from "./net.js";
-import { landscapeFirst } from "./landscape.js";
+import { askMoney } from "./money.js";
 
 const $ = (id) => document.getElementById(id);
 const stage = $("stage"), canvas = $("game");
@@ -28,8 +28,9 @@ app.quit = () => { store.save(); location.href = "/home"; };
 
 /** Play: the walk-in (depending on settings), then the table. Waits for any artwork still on its way. */
 app.startPlay = async () => {
-  if (!(await landscapeFirst())) return;
-  const s = store.settings, skip = s.intro === "never" || (s.intro === "session" && app.session.introSeen);
+  // the walk-in is a wide scene, so a phone held upright goes straight to its upright table
+  const upright = stage.clientHeight > stage.clientWidth && stage.clientWidth < 700;
+  const s = store.settings, skip = upright || s.intro === "never" || (s.intro === "session" && app.session.introSeen);
   const need = [`felt_${s.felt}`, "felt_green", ...(skip ? [] : ["intro", "intro_bg"])];
   if (need.some((n) => !assets.img[n])) app.toast("Setting up the table ...", "info", 2);
   await Promise.all(need.map((n) => assets.ready(n)));
@@ -67,6 +68,8 @@ const waitFor = (net) => new Promise((resolve) => {
   net.on.error = (msg, fatal) => { if (fatal) { clearTimeout(timer); resolve({ err: msg, collide: /taken/.test(msg) }); } };
 });
 
+const lastStake = () => { try { return Number(localStorage.getItem("bj-online-stake")) || 0; } catch { return 0; } };
+
 app.playOnline = async ({ code } = {}) => {
   const mine = identity().last;
   let role = code && mine && mine.room === code ? mine.role : null;                 // reloaded, or the same invite again: straight back to your seat
@@ -84,15 +87,16 @@ app.playOnline = async ({ code } = {}) => {
       code = c.toUpperCase();
     } else create = true;
   }
-  if (!role) role = await app.openModal({ title: create ? "Your table: which side are you?" : "Which side are you?", width: 700, cancel: null,
+  // only whoever makes the table picks a side; someone joining takes the seat that's left
+  if (!role && create) role = await app.openModal({ title: "Your table: which side are you?", width: 700, cancel: null,
     body: "The dealer runs the table and plays the house. The player bets and plays the hand.",
     buttons: [{ label: "Dealer", value: "dealer", style: "gold" }, { label: "Player", value: "player", style: "gold" }, { label: "Back", value: null, style: "dark" }] });
-  if (!role) return;
+  if (!role && create) return;
+  if (!role) role = "any";
   if (create) {
-    stake = await app.openModal({ title: "Starting chips", width: 760, cancel: null,
-      body: "What the player starts with. The dealer is the house, so only the player has chips to lose.",
-      buttons: [{ label: "$10,000", value: "low", style: "dark" }, { label: "$100,000", value: "mid", style: "gold" }, { label: "$1,000,000", value: "high", style: "dark" }, { label: "Cancel", value: null, style: "dark" }] });
-    if (!stake) return;
+    const dollars = await askMoney(app, { label: "Starting chips for the player. The dealer is the house, so only the player has chips to lose.", value: lastStake() || 100000, min: 100, max: 100000000 });
+    if (!dollars) return;
+    stake = dollars; try { localStorage.setItem("bj-online-stake", String(dollars)); } catch { /* private mode */ }
   }
   const name = await app.playerName();
   if (!name) return;
@@ -101,12 +105,9 @@ app.playOnline = async ({ code } = {}) => {
     const room = create ? newCode() : code.toUpperCase();
     const net = new Net(room, { create, role, stake, name, rules: store.rules().toDict() });
     let r = await waitFor(net);
-    if (r.taken) {                                            // that seat has someone in it
+    if (r.taken) {                                            // that seat has someone in it: take the other one
       const free = r.taken.free[0];
       if (!free) { net.close(); app.toast("That table already has a dealer and a player", "bad", 3.5); return; }
-      const yes = await app.openModal({ title: `The ${role} seat is taken`, width: 700, cancel: false, body: `Someone is already the ${role} at this table. Play as the ${free} instead?`,
-        buttons: [{ label: `Be the ${free}`, value: true, style: "gold" }, { label: "Cancel", value: false, style: "dark" }] });
-      if (!yes) { net.close(); return; }
       role = free;
       const next = waitFor(net);
       net.rehello({ role });
@@ -119,6 +120,7 @@ app.playOnline = async ({ code } = {}) => {
       return;
     }
     app.toasts = [];
+    if (!create) app.toast(`You're the ${r.state.role} at this table`, "info", 2.5);
     rememberTable(room, r.state.role);
     history.replaceState(null, "", `/blackjack?table=${room}`);
     app.goto("online", { net, state: r.state });

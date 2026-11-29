@@ -21,9 +21,16 @@ function mulberry32(a) {
 }
 const randInt = (n) => { const b = new Uint32Array(1), lim = Math.floor(0x100000000 / n) * n; do { crypto.getRandomValues(b); } while (b[0] >= lim); return b[0] % n; };
 
+/** A typed amount in dollars (100 to 100,000,000), or one of the old named stakes. Returns cents. */
+export function startChips(stake) {
+  const n = Math.floor(Number(stake));
+  if (Number.isFinite(n) && n >= 100 && n <= 100000000) return n * 100;
+  return STAKES[stake] ?? STAKES.low;
+}
+
 export function newTable(room, stake, rules) {
   const r = new Rules({ ...(rules || {}), max_bet: NO_LIMIT });        // online, only your balance limits a bet
-  return { room, v: 0, rules: r.toDict(), start: STAKES[stake] ?? STAKES.low, dealer: null, player: null, shoe: null, hand: null,
+  return { room, v: 0, rules: r.toDict(), start: startChips(stake), dealer: null, player: null, shoe: null, hand: null,
     bet: 0, handNo: 0, houseNet: 0, rebuys: 0, last: null, next: null, evs: [] };
 }
 
@@ -34,6 +41,8 @@ export const roleOf = (t, token) => (token ? ROLES.find((r) => t[r] && t[r].toke
 export function sit(t, role, token, name, avatar) {
   const mine = roleOf(t, token);
   if (mine) { t[mine].gone = false; return { ok: true, role: mine }; }
+  // joining someone's table: there's only ever one seat left, so take it (the player's if both are free)
+  if (role === "any") role = ROLES.find((r) => r === "player" && !t[r]) ?? ROLES.find((r) => !t[r]) ?? "player";
   if (!ROLES.includes(role)) return { err: "Pick the dealer or the player" };
   if (t[role]) return { err: "taken", free: ROLES.filter((r) => !t[r]) };
   t[role] = role === "player" ? { token, name, chips: t.start, gone: false } : { token, name, gone: false };

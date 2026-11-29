@@ -7,13 +7,11 @@ import { isPhone, ui, designUi } from "./ui.js";
 import { displayTab as cDisplay } from "./compact.js";
 import { avatarPicker } from "./picker.js";
 import { rulesView } from "./rules.js";
+import { askMoney } from "/blackjack/js/money.js";
 
-// labelled by starting cash, the number people understand; the minimum bet is always 1% of it
-const STAKES = [
-  ["low", "$2,000"],
-  ["mid", "$10,000"],
-  ["high", "$100,000"],
-];
+// the starting cash people last picked; practice reuses it without asking (Settings can change it)
+const LAST = "poker-stack";
+const lastStack = () => { try { return Number(localStorage.getItem(LAST)) || 10000; } catch { return 10000; } };
 
 export class LobbyScene {
   constructor(app) { this.app = app; this.name = "lobby"; this.alive = true; this.t = 0; this.focus = -1; this.busy = false; }
@@ -21,20 +19,18 @@ export class LobbyScene {
   onDestroy() { this.app.keepAlive--; this.alive = false; }
   update(dt) { this.t += dt; }
 
-  async pickStake(title) {
-    return this.app.openModal({
-      title, width: 940, cancel: null,
-      body: "How much cash everyone starts with. The minimum bet is 1% of it. It's play money, so no one can lose a thing.",
-      buttons: [...STAKES.map(([v, l]) => ({ label: l, value: v, style: v === "low" ? "gold" : "dark" })), { label: "Cancel", value: null }],
-    });
-  }
   async create(bots) {
     if (this.busy) return;
     this.app.goFull();
     this.busy = true;
     try {
-      const stake = await this.pickStake(bots ? "Practice against bots" : "Create a table");
-      if (stake) await this.app.openTable({ create: true, stake, bots });
+      let stake = lastStack();
+      if (!bots) {
+        stake = await askMoney(this.app, { label: "Starting cash for everyone at the table. The minimum bet is 1% of it. It's play money.", value: stake, min: 100, max: 10000000 });
+        if (!stake) return;
+        try { localStorage.setItem(LAST, String(stake)); } catch { /* private mode */ }
+      }
+      await this.app.openTable({ create: true, stake, bots });
     } finally { this.busy = false; }
   }
   async join() {

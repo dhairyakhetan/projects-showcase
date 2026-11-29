@@ -179,7 +179,7 @@ export class Table extends DurableObject {
     att.token = token; ws.serializeAttachment(att);
     if (!this.t) {
       if (!m.create) return this.send(ws, { t: "error", fatal: true, msg: `There's no table called ${att.room}` });
-      this.t = E.newTable(att.room, String(m.stake || "low"));
+      this.t = E.newTable(att.room, typeof m.stake === "number" ? m.stake : String(m.stake || "low"));
     } else if (m.create && this.seatOf(token) < 0) return this.send(ws, { t: "error", fatal: true, msg: "That code is taken, try again" });
     this.t.evs = [];
     let taken = null;

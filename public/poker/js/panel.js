@@ -11,8 +11,6 @@ import { compactPanel } from "./compact.js";
 const TABS = [["table", "Table"], ["players", "Players"], ["avatar", "Avatar"], ["display", "Display"], ["rules", "How to play"]];
 const fmt = (n) => "$" + Math.round(n).toLocaleString("en-US");
 // the server stores the small blind; people see the minimum bet (the big blind)
-const MIN_BETS = [5, 10, 25, 50, 100, 500].map((sb) => [sb, fmt(sb * 2)]);
-const STACKS = [1000, 2000, 5000, 10000, 20000, 100000].map((v) => [v, fmt(v)]);
 const EDGES = [[0, "Off"], [0.6, "60%"], [0.8, "80%"], [0.9, "90%"], [1, "100%"]];
 
 export class TablePanel {
@@ -53,8 +51,14 @@ export class TablePanel {
     button(a, { id: "p-invite", x: x + w - 270, y: y + 50, w: 190, h: 44, label: "Copy invite link", style: "dark", size: 15, fn: () => sc.invite() });
     if (isHost) button(a, { id: "p-close", x: x + w - 90, y: y + 50, w: 150, h: 44, label: "Close table", style: "red", size: 15, fn: () => sc.closeTable() });
     const row = 58, r0 = y + 150, send = (k) => (v) => sc.net.send({ t: "settings", [k]: v });
-    segRow(a, ctx, { id: "c-sb", label: "Minimum bet", sub: "Two players put in half of it, then all of it, to start each hand", opts: MIN_BETS, val: cfg.sb, x, y: r0, w, set: send("sb"), enabled: isHost });
-    segRow(a, ctx, { id: "c-st", label: "Starting cash", sub: "What new players get (you can change it when you let them in)", opts: STACKS, val: cfg.stack, x, y: r0 + row, w, set: send("stack"), enabled: isHost });
+    // amounts are typed (askMoney), not picked from a row of buttons
+    const money = (id, key, label, sub, val, yy) => {
+      a.text(label, x, yy - 8, { size: 17, weight: "bold", color: "#f0e8d4", align: "left", shadow: null });
+      a.text(sub, x, yy + 13, { size: 12.5, color: "#a99f88", align: "left", shadow: null, maxW: w * 0.6 });
+      button(a, { id, x: x + w - 110, y: yy, w: 220, h: 40, label: `${fmt(val)}  ✎`, style: "ghost", size: 16, enabled: isHost, disabledTip: "Only the owner can change this", fn: () => sc.typeCfg(key) });
+    };
+    money("c-bb", "bb", "Minimum bet", "Two players put in half of it, then all of it, to start each hand", cfg.bb, r0);
+    money("c-st", "stack", "Starting cash", "What new players get (you can change it when you let them in)", cfg.stack, r0 + row);
     segRow(a, ctx, { id: "c-ts", label: "Time to decide", sub: "Then it checks or folds for them", opts: [15, 30, 60, 90].map((v) => [v, v + " sec"]), val: cfg.turnSecs, x, y: r0 + row * 2, w, set: send("turnSecs"), enabled: isHost });
     segRow(a, ctx, { id: "c-bs", label: "Bot speed", opts: [["fast", "Fast"], ["normal", "Normal"], ["slow", "Slow"]], val: cfg.botSpeed, x, y: r0 + row * 3, w, set: send("botSpeed"), enabled: isHost });
     segRow(a, ctx, { id: "c-by", label: "Bot style", sub: "How often they bet big and bluff", opts: [["careful", "Careful"], ["balanced", "Balanced"], ["wild", "Wild"]], val: cfg.botStyle, x, y: r0 + row * 4, w, set: send("botStyle"), enabled: isHost });

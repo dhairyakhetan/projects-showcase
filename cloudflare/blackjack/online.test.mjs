@@ -91,6 +91,17 @@ function session(label, rules, rounds) {
   ok(sit(t, "player", "a".repeat(16), "A").role === "dealer", "one person can't take both seats");
   ok(sit(t, "player", "b".repeat(16), "B").ok, "player sits");
   ok(phaseOf(t) === "betting", "two people: betting");
+  {
+    const j = newTable("JOIN", 25000, {});
+    ok(j.start === 2500000, "typed starting chips, in cents");
+    ok(newTable("J2", 50, {}).start === 1000000 && newTable("J3", "high", {}).start === 100000000, "too small falls back; named stakes still work");
+    ok(sit(j, "dealer", "c".repeat(16), "C").ok, "the maker takes the dealer");
+    ok(sit(j, "any", "d".repeat(16), "D").ok && j.player?.name === "D", "joining takes the free seat (player)");
+    const k = newTable("JOIN2", "low", {});
+    sit(k, "player", "e".repeat(16), "E");
+    ok(sit(k, "any", "f".repeat(16), "F").ok && k.dealer?.name === "F", "joining takes the free seat (dealer)");
+    ok(sit(k, "any", "g".repeat(16), "G").err === "taken", "a full table still says so");
+  }
   ok(placeBet(t, "dealer", 1000) !== null, "only the player bets");
   ok(placeBet(t, "player", 500) !== null, "below the minimum");
   ok(placeBet(t, "player", t.player.chips + 100) !== null, "more than you have");

@@ -140,19 +140,39 @@ next.config.ts                experimental.globalNotFound + file tracing for /po
     button). Geometry (`this.geo`, `P_HANDS`) is set in `fit()`; the "turn your phone
     sideways" bar hides via `body.bj-portrait`. Landscape is unchanged. Checked at 390×780
     and 375×667, dealer and player.
-  - **Upright phones elsewhere** (29 Nov 2026): the **menu** has an upright layout
-    (`MenuScene.drawUpright`; the "turn sideways" bar is hidden on the menu via `body.bj-menu`).
-    **Offline Play** asks first: `landscape.js` → `landscapeFirst()` shows the `#turn` screen,
-    tries fullscreen + a landscape lock (Android), and carries on by itself once the phone is
-    sideways (cancel goes back). **Online play never asks** — on a phone it just uses the
-    upright layout (he said so). Popups in `core.js` now never exceed the window and stack
-    their buttons when they don't fit side by side (both games use this).
+  - **Upright phones everywhere** (29 Nov 2026; he asked for portrait on every page). There is no
+    "turn your phone" prompt or bar any more (`landscape.js`, `#turn` and `#rotate` are gone; the
+    manifest says `"orientation": "any"`). The **menu** has `MenuScene.drawUpright`. The **offline
+    table** frames itself like online play (`TableScene.fit`, `U_TOP`/`U_HUD`): a top band with
+    menu / statistics / settings / sound and BALANCE · BET, the zoomed middle of the table (the felt
+    slides so its painted bet circle sits at `geo.betY`), and a bottom band with the status, the
+    chip row, HALF/MAX · ALL IN · undo · clear · ×2 · Rebet and DEAL, or Hit / Stand / Hint over
+    Double / Split / Surrender. Those pieces (`px`, `pbtn`, `drawBetPortrait`,
+    `drawActionsPortrait`) live in `table.js` and online play reuses them (`actionStatusNow()` is
+    the only difference). The walk-in intro is skipped when upright. **Settings and Statistics**
+    return `{S: W/cssW}` from `fit()` when upright, so one design unit is one CSS px, and draw a
+    stacked layout (tabs across the top; `content()` is shared with landscape). Controls scrolled
+    past the panel's edge aren't drawn, so they can't catch taps meant for the tabs. Popups in
+    `core.js` never exceed the window and stack their buttons when they don't fit side by side.
+    Check at 390×664 and 360×600.
+  - **Amounts are typed** (`money.js`, both games; he asked for numbers instead of rows of amount
+    buttons). `askMoney(app, {label, value, min, max, extra})` opens a box where the number gets its
+    commas as you type (10000000 → 10,000,000), with a log-scale slider underneath up to the max
+    ("No limit" is an extra button for the max bet). Used for blackjack's minimum/maximum bet and
+    fresh bankroll, online starting chips, and poker's starting cash on Create, the join request,
+    Players → cash, and Settings → minimum bet / starting cash. Both servers take typed amounts:
+    blackjack `startChips()` ($100–$100M), poker `stakeCfg()` (min bet = 1% of the starting cash)
+    and `setCfg({bb, stack})`. Gotcha: the tap that opens the box ends with a click landing on it,
+    so the backdrop only closes it when the press also started on the backdrop.
+  - **No needless questions**: joining an online blackjack table never asks Dealer or Player (the
+    server seats `role: "any"` in the free seat and the toast says which); poker's Practice vs bots
+    reuses the last starting cash (`localStorage["poker-stack"]`) instead of asking.
   - **Popups animate** (`core.js`, both games): a popup eases in (fade, slight grow), a closed
     one keeps drawing for ~170 ms as it fades and sinks (`app.leaving`, no clicks), and the
     dimmed backdrop (`app.dim`) eases instead of blinking — so one popup hands over to the next
     without a flash. The DOM text box (`#ask`) pops in the same way. Button shine is clipped to
     the pill (unclipped, its corners stuck out as little "ears"). **Play online asks Create /
-    Join first, then Dealer / Player**, then starting chips for a new table.
+    Join first; only a new table asks Dealer / Player**, then its starting chips.
   - **Screens cross-fade** (`core.js setScene`): the old screen is kept as a picture and fades
     (and grows slightly) over the new one for 280 ms, in both games. Settings tabs slide in;
     poker's settings panel grows in and sinks out (`drawPanels` in poker `table.js`, `_ghost` so

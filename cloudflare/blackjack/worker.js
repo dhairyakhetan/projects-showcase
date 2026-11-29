@@ -85,7 +85,7 @@ export class Game extends DurableObject {
     att.token = token; ws.serializeAttachment(att);
     if (!this.t) {
       if (!m.create) return this.send(ws, { t: "error", fatal: true, msg: `There's no table called ${att.room}` });
-      this.t = G.newTable(att.room, String(m.stake || "low"), m.rules);
+      this.t = G.newTable(att.room, typeof m.stake === "number" ? m.stake : String(m.stake || "low"), m.rules);
     } else if (m.create && !G.roleOf(this.t, token)) return this.send(ws, { t: "error", fatal: true, msg: "That code is taken, try again" });
     const r = G.sit(this.t, String(m.role || ""), token, clean(m.name) || (m.role === "dealer" ? "Dealer" : "Player"), Number.isInteger(m.avatar) ? m.avatar : undefined);
     if (r.err === "taken") {

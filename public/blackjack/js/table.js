@@ -16,6 +16,10 @@ const ACTION_INFO = {
   split: ["Split", "purple", "split", "p"], surrender: ["Surrender", "slate", "flag", "r"],
 };
 const ACTIONS = ["hit", "stand", "double", "split", "surrender"];
+// Upright on a phone: the middle of the table, zoomed in, with real-pixel bands above (menu and
+// numbers) and below (status and the controls). Online blackjack frames its own the same way.
+const U_TOP = 96, U_HUD = 228, U_TABLE = 740, U_WIDTH = 700;   // css px, css px, design units, design units
+const U_HANDS = { 1: [800], 2: [630, 970], 3: [540, 800, 1060], 4: [515, 705, 895, 1085] };
 export const RESULT = {
   blackjack: ["BLACKJACK", "#ffcd50"], win: ["WIN", "#6ed282"], push: ["PUSH", "#c9c2ae"], lose: ["LOSE", "#f06e64"],
   bust: ["BUST", "#f06e64"], surrender: ["SURRENDER", "#aab4c4"], even_money: ["EVEN MONEY", "#6ed282"],
@@ -75,6 +79,16 @@ export class TableScene {
    * of sitting small between them. The felt picture moves with it; nothing is re-laid out.
    */
   fit(W, H, cssW, cssH) {
+    this.portrait = cssH > cssW * 1.15 && cssW < 700;
+    if (this.portrait) {
+      this.cropped = false;
+      const k = W / cssW, tableCss = Math.max(160, cssH - U_TOP - U_HUD);
+      const S = Math.min(W / U_WIDTH, (tableCss * k) / U_TABLE), u = k / S, T = tableCss * u;
+      this.u = u; this.T = T;
+      this.geo = { dealerY: 205, playerY: T - 70 - 180, betY: T - 70, shoe: [1300, 125], discard: [260, 205], s: 1 };
+      return { S, ox: W / 2 - 800 * S, oy: U_TOP * k };
+    }
+    this.geo = GEO;
     this.cropped = this.app.touch && cssH < 520 && cssW > cssH;
     if (!this.cropped) return null;
     const y0 = 118, y1 = 890, S = Math.min(H / (y1 - y0), W / 1640);
@@ -110,7 +124,9 @@ export class TableScene {
   rackX(i, h) { return this.row(h).chip0 + (i + 0.5) * 70 * h.k; }
 
   cardXY(cx, y, i, n, multi) { const step = n > 2 && multi ? 30 : 42; return [cx + (i - (n - 1) / 2) * step, y]; }
-  handCenters() { return HAND_X[Math.max(1, Math.min(4, this.hands.length))]; }
+  handCenters() { return (this.portrait ? U_HANDS : HAND_X)[Math.max(1, Math.min(4, this.hands.length))]; }
+  actionStatusNow() { return this.round?.actionStatus(this.activeHand); }
+  statusText() { return this.status; }
 
   // ------------------------------------------------------------ sprites
   newCard(card, x, y, faceUp, extra = {}) {
@@ -137,7 +153,8 @@ export class TableScene {
     this.beginNewBet();
     this.pending += denom; this.betChips.push(denom);
     a.sound.play("chip", 0.9);
-    const h = this.hud(), f = { t: "chip", denom, x: this.rackX(this.rackDenoms().indexOf(denom), h), y: h.rowY, z: 9999 };
+    const h = this.hud(), from = this.portrait && this.rackAt?.[denom];
+    const f = { t: "chip", denom, x: from ? from[0] : this.rackX(this.rackDenoms().indexOf(denom), h), y: from ? from[1] : h.rowY, z: 9999 };
     this.sprites.push(f);
     this.run(async () => { await this.moveTo(f, 800, BET_Y - 4, 0.2, ease.outCubic, "ui"); this.remove(f); });
     this.syncBalance();
@@ -405,7 +422,8 @@ export class TableScene {
       const f = { t: "stack", amount: bet, x: this.handCenters()[i], y: this.geo.betY, z: 9000 };
       this.sprites.push(f);
       const toBalance = payout > 0;
-      flights.push(this.run(async () => { await this.moveTo(f, toBalance ? 250 : 800, toBalance ? h0.vy0 + 40 : 30, 0.5, ease.inOutCubic, "ui"); this.remove(f); }));
+      flights.push(this.run(async () => { const [bx, by] = this.portrait ? [this.px().X(this.px().W / 4), this.px().Y(toBalance ? 70 : -40)] : [250, toBalance ? h0.vy0 + 40 : 30];
+        await this.moveTo(f, toBalance ? bx : 800, toBalance ? by : (this.portrait ? by : 30), 0.5, ease.inOutCubic, "ui"); this.remove(f); }));
     }
     await Promise.all(flights);
     this.insAmount = 0;
@@ -525,7 +543,10 @@ export class TableScene {
 
   draw(ctx) {
     const a = this.app, s = a.store.settings;
+    // upright, the felt slides so its painted bet circle sits where this layout puts the bet
+    if (this.portrait) { ctx.save(); ctx.translate(0, this.geo.betY - BET_Y); }
     a.assets.felt(ctx, a, s.felt, this.feltLines());
+    if (this.portrait) ctx.restore();
     if (this.cropped) {   // zoomed in, the painted shoe sits behind the top buttons: shade that strip (under the cards)
       const [vx0, vy0, vx1] = a.view, g = ctx.createLinearGradient(0, vy0, 0, vy0 + 140);
       g.addColorStop(0, "rgba(3,8,5,0.78)"); g.addColorStop(0.55, "rgba(3,8,5,0.45)"); g.addColorStop(1, "rgba(3,8,5,0)");
@@ -535,11 +556,12 @@ export class TableScene {
     if (!this.hands.length && this.pending) this.drawStack(ctx, this.pending, 800, this.geo.betY, true);
     const centers = this.hands.length ? this.handCenters() : [];
     this.hands.forEach((h, i) => { if (h.showStack !== false && h.bet) this.drawStack(ctx, h.bet, centers[i], this.geo.betY, true); });
-    if (this.insAmount) this.drawStack(ctx, this.insAmount, INS[0], INS[1], true);
+    if (this.insAmount) this.drawStack(ctx, this.insAmount, INS[0], this.portrait ? (this.geo.dealerY + this.geo.playerY) / 2 : INS[1], true);
     this.drawBadges(ctx, centers);
     const list = [...this.sprites].sort((p, q) => p.z - q.z);
     for (const sp of list) this.drawSprite(ctx, sp);
     this.drawConfetti(ctx);
+    if (this.portrait) { this.drawUprightHud(ctx); this.drawCoach(ctx); return; }
     this.drawCount(ctx);
     this.drawHud(ctx);
     this.drawCoach(ctx);
@@ -698,6 +720,7 @@ export class TableScene {
 
   drawCoach(ctx) {
     if (!this.coachOpen || !this.advice || this.phase !== "player") return;
+    if (this.portrait) return this.drawCoachUpright(ctx);
     const a = this.app, adv = this.advice, rnd = this.round, h = this.hud(), k = Math.min(h.k, 1.3);
     const cards = rnd.hands[this.activeHand].cards.map((c) => c), best = adv.action;
     const line = explain(cards, rnd.dealer[0], adv.ideal, this.strategy);
@@ -708,6 +731,114 @@ export class TableScene {
     a.text("BASIC STRATEGY SAYS", x - w / 2 + 20 * k, y - ph / 2 + 22 * k, { size: 11.5 * k, weight: "bold", color: "#c9a85a", align: "left", shadow: null });
     a.text(ACTION_LABEL[adv.ideal].toUpperCase() + (adv.blocked ? `  (can't: ${ACTION_LABEL[best]})` : ""), x - w / 2 + 20 * k, y - ph / 2 + 50 * k, { size: 26 * k, weight: "bold", family: "display", color: "#f2d07a", align: "left", shadow: null });
     a.paragraph(line, x - w / 2 + 20 * k, y - ph / 2 + 74 * k, w - 40 * k, { size, color: "#ece4d2", align: "left" });
+  }
+
+  // ------------------------------------------------------------ upright phone layout (shared with online blackjack)
+  /** px → design units, measured from the top-left of what's on screen. */
+  px() {
+    const [vx0, vy0, vx1, vy1] = this.app.view, u = this.u;
+    return { u, vx0, vy0, vx1, vy1, W: (vx1 - vx0) / u, H: (vy1 - vy0) / u, X: (x) => vx0 + x * u, Y: (y) => vy0 + y * u };
+  }
+  pbtn(o) {
+    const p = this.px();
+    button(this.app, { ...o, x: p.X(o.x), y: p.Y(o.y), w: o.w * p.u, h: o.h * p.u, size: (o.size || 15) * p.u, iconSize: o.iconSize && o.iconSize * p.u });
+  }
+  ptext(str, x, y, o = {}) { const p = this.px(); this.app.text(str, p.X(x), p.Y(y), { ...o, size: (o.size || 14) * p.u, maxW: o.maxW && o.maxW * p.u }); }
+
+  /** Offline, upright: menu and numbers on top; what's happening and the controls underneath. */
+  drawUprightHud(ctx) {
+    const a = this.app, st = a.store.settings, p = this.px(), betting = this.phase === "betting";
+    const tg = ctx.createLinearGradient(0, p.vy0, 0, p.Y(U_TOP));
+    tg.addColorStop(0, "#060607"); tg.addColorStop(1, "#0e0c0a");
+    ctx.fillStyle = tg; ctx.fillRect(p.vx0 - 10, p.vy0 - 10, p.vx1 - p.vx0 + 20, U_TOP * p.u + 10);
+    ctx.fillStyle = "rgba(233,196,106,0.5)"; ctx.fillRect(p.vx0 - 10, p.Y(U_TOP), p.vx1 - p.vx0 + 20, 1.5 * p.u);
+    this.pbtn({ id: "menu", x: 32, y: 26, w: 46, h: 40, icon: "menu", style: "ghost", iconSize: 18, fn: () => this.run(() => this.onMenu()) });
+    this.pbtn({ id: "sound", x: p.W - 30, y: 26, w: 44, h: 40, icon: st.muted ? "mute" : "sound", style: "ghost", iconSize: 18, fn: () => a.toggleMute() });
+    this.pbtn({ id: "settings", x: p.W - 30 - 50, y: 26, w: 44, h: 40, icon: "gear", style: "ghost", iconSize: 18, enabled: betting, disabledTip: "Available between hands", fn: () => this.go("settings") });
+    this.pbtn({ id: "stats", x: p.W - 30 - 100, y: 26, w: 44, h: 40, icon: "stats", style: "ghost", iconSize: 17, enabled: betting, disabledTip: "Available between hands", fn: () => this.go("stats") });
+    const mid = (64 + p.W - 154) / 2;
+    this.ptext(this.rules.short(), mid, typeof st.win_rate === "number" ? 19 : 26, { size: 10, family: "num", color: "#d9c99e", maxW: p.W - 230, shadow: null });
+    if (typeof st.win_rate === "number") this.ptext(`WIN RATE ${Math.round(st.win_rate * 100)}%`, mid, 34, { size: 10, weight: "bold", family: "num", color: "#e9c46a", shadow: null });
+    const bet = this.hands.length ? this.hands.reduce((t, x) => t + (x.showStack === false ? 0 : x.bet), 0) : this.pending;
+    [["BALANCE", fmtMoney(Math.round(this.balShown))], ["BET", fmtMoney(bet)]].forEach(([label, value], i) => {
+      const cx = (p.W / 2) * (i + 0.5);
+      this.ptext(label, cx, 60, { size: 10, weight: "bold", color: "#c9a85a", shadow: null });
+      this.ptext(value, cx, 79, { size: 19, weight: "bold", family: "num", color: "#f6ecd2", maxW: p.W / 2 - 12 });
+    });
+    const top = U_TOP + this.T / p.u, bt = top + 4;
+    const g = ctx.createLinearGradient(0, p.Y(top), 0, p.vy1);
+    g.addColorStop(0, "#161310"); g.addColorStop(1, "#060607");
+    ctx.fillStyle = g; ctx.fillRect(p.vx0 - 10, p.Y(top), p.vx1 - p.vx0 + 20, p.vy1 - p.Y(top) + 10);
+    ctx.fillStyle = "rgba(233,196,106,0.6)"; ctx.fillRect(p.vx0 - 10, p.Y(top), p.vx1 - p.vx0 + 20, 1.5 * p.u);
+    this.ptext(this.statusText(), p.W / 2, bt + 18, { size: 13.5, color: "#f3e6c6", maxW: p.W - 24 });
+    if (st.show_count) {
+      const rc = a.session.rc || 0, tc = rc / this.shoe.decksRemaining;
+      this.ptext(`count  ${rc > 0 ? "+" : ""}${rc}  ·  true ${tc > 0 ? "+" : ""}${tc.toFixed(1)}`, p.W / 2, bt + 36, { size: 10.5, family: "num", color: "#8d8470", shadow: null });
+    }
+    const y0 = bt + 42, w = p.W - 24;
+    if (betting) this.drawBetPortrait(ctx, p, y0, w);
+    else if (this.phase === "player") this.drawActionsPortrait(p, y0, w);
+  }
+
+  drawBetPortrait(ctx, p, y0, w) {
+    const a = this.app, r = this.rules, cap = this.cap, half = this.halfAmount(), allin = this.allInAmount();
+    // the chips, one row across
+    const denoms = this.rackDenoms(), step = w / denoms.length, d = Math.min(48, step - 8);
+    this.rackAt = {};
+    denoms.forEach((dn, i) => {
+      const x = p.X(12 + step * (i + 0.5)), y = p.Y(y0 + 28), id = "chip" + dn, ok = this.pending + dn <= cap, pressed = a.isPressed(id);
+      this.rackAt[dn] = [x, y];
+      ctx.save(); if (!ok) ctx.globalAlpha = 0.35;
+      a.assets.chip(ctx, dn, x, y + (pressed ? 3 * p.u : 0), d * p.u);
+      ctx.restore();
+      a.hit({ id, x, y, w: step * p.u, h: 56 * p.u, enabled: ok, disabledTip: this.pending + dn > r.max_bet ? `Table maximum is ${fmtMoney(r.max_bet)}` : "Not enough chips", fn: () => this.onChip(dn) });
+    });
+    // half or max / all in / undo / clear / double / rebet
+    const rb = this.rebetAmount(), items = [
+      this.unlimited
+        ? { id: "max", label: "HALF", style: "amber", wt: 1.5, en: half >= r.min_bet && this.pending !== half, fn: () => this.onMax(), tip: "Not enough chips" }
+        : { id: "max", label: "MAX", style: "amber", wt: 1.5, en: this.wallet.balance >= r.max_bet && this.pending !== r.max_bet, fn: () => this.onMax(), tip: "Not enough chips for the table maximum" },
+      { id: "allin", label: "ALL IN", style: "red", wt: 1.6, en: allin >= r.min_bet && this.pending !== allin, fn: () => this.onAllIn(), tip: "Not enough chips" },
+      { id: "undo", icon: "undo", wt: 1, en: !!this.betChips.length, fn: () => this.onUndo(), tip: "Nothing to undo" },
+      { id: "clear", icon: "close", wt: 1, en: this.pending > 0, fn: () => this.onClear(), tip: "No bet placed" },
+      { id: "x2", icon: "x2", wt: 1, en: this.pending > 0 && this.pending * 2 <= cap, fn: () => this.onX2(), tip: "Can't double the bet" },
+      { id: "rebet", label: "Rebet", wt: 1.7, en: rb >= r.min_bet && rb !== this.pending, fn: () => this.onRebet(), tip: "No previous bet" },
+    ];
+    const gap = 6, unit = (w - gap * (items.length - 1)) / items.reduce((t, it) => t + it.wt, 0);
+    let x = 12;
+    for (const it of items) {
+      const bw = unit * it.wt;
+      this.pbtn({ id: it.id, x: x + bw / 2, y: y0 + 80, w: bw, h: 40, label: it.label, icon: it.icon, iconSize: 17, style: it.style || "dark", size: 12.5, enabled: it.en, disabledTip: it.tip, fn: it.fn });
+      x += bw + gap;
+    }
+    const direct = this.pending === 0 && rb >= r.min_bet;
+    this.pbtn({ id: "deal", x: p.W / 2, y: y0 + 134, w, h: 50, label: this.dealLabel(direct), icon: direct ? null : "cards", style: "gold", size: 17, iconSize: 19, enabled: direct || this.pending >= r.min_bet, disabledTip: `Minimum bet is ${fmtMoney(r.min_bet)}`, fn: () => this.onDeal() });
+  }
+
+  drawActionsPortrait(p, y0, w) {
+    const st = this.actionStatusNow();
+    if (!st) return;
+    const btn = (act, x, y, bw, bh, size) => {
+      const [label, style, icon] = ACTION_INFO[act], [ok, why] = st[act];
+      this.pbtn({ id: "act" + act, x, y, w: bw, h: bh, label, style, icon, size, iconSize: size + 2, enabled: ok, disabledTip: why, fn: () => this.onAction(act) });
+    };
+    const hints = this.app.store.settings.hints !== "off", hw = hints ? 78 : 0, big = (w - 8 - (hints ? hw + 8 : 0)) / 2;
+    btn("hit", 12 + big / 2, y0 + 30, big, 54, 17);
+    btn("stand", 12 + big * 1.5 + 8, y0 + 30, big, 54, 17);
+    if (hints) this.pbtn({ id: "hint", x: 12 + w - hw / 2, y: y0 + 30, w: hw, h: 54, label: "Hint", icon: "hint", style: "ghost", size: 13, iconSize: 15, fn: () => this.onHint() });
+    const third = (w - 16) / 3;
+    ["double", "split", "surrender"].forEach((act, i) => btn(act, 12 + third / 2 + i * (third + 8), y0 + 94, third, 46, 14));
+  }
+
+  drawCoachUpright(ctx) {
+    const a = this.app, adv = this.advice, rnd = this.round, p = this.px();
+    const cards = rnd.hands[this.activeHand].cards.map((c) => c);
+    const line = explain(cards, rnd.dealer[0], adv.ideal, this.strategy), w = p.W - 24, size = 13 * p.u;
+    const bodyH = a.paragraph(line, 0, -9999, (w - 28) * p.u, { size }) / p.u, h = 64 + bodyH, y = U_TOP + this.T / p.u - h - 8;
+    panel(ctx, p.X(12), p.Y(y), w * p.u, h * p.u, { r: 14 * p.u, fill: "rgba(14,16,20,0.96)", border: "rgba(233,196,106,0.7)", shadow: true });
+    this.ptext("BASIC STRATEGY SAYS", 26, y + 18, { size: 10.5, weight: "bold", color: "#c9a85a", align: "left", shadow: null });
+    this.ptext(ACTION_LABEL[adv.ideal].toUpperCase(), 26, y + 40, { size: 20, weight: "bold", family: "display", color: "#f2d07a", align: "left", shadow: null });
+    a.paragraph(line, p.X(26), p.Y(y + 56), (w - 28) * p.u, { size, color: "#ece4d2", align: "left" });
   }
 }
 

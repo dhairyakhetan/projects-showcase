@@ -327,17 +327,6 @@ export class OnlineScene extends TableScene {
   }
 
   // ------------------------------------------------------------ upright phone layout
-  /** px → design units, measured from the top-left of what's on screen. */
-  px() {
-    const [vx0, vy0, vx1, vy1] = this.app.view, u = this.u;
-    return { u, vx0, vy0, vx1, vy1, W: (vx1 - vx0) / u, H: (vy1 - vy0) / u, X: (x) => vx0 + x * u, Y: (y) => vy0 + y * u };
-  }
-  pbtn(o) {
-    const p = this.px();
-    button(this.app, { ...o, x: p.X(o.x), y: p.Y(o.y), w: o.w * p.u, h: o.h * p.u, size: (o.size || 15) * p.u, iconSize: o.iconSize && o.iconSize * p.u });
-  }
-  ptext(str, x, y, o = {}) { const p = this.px(); this.app.text(str, p.X(x), p.Y(y), { ...o, size: (o.size || 14) * p.u, maxW: o.maxW && o.maxW * p.u }); }
-
   drawPortraitHud(ctx) {
     const a = this.app, s = this.s, st = a.store.settings, p = this.px();
     if (!s) return;
@@ -380,54 +369,6 @@ export class OnlineScene extends TableScene {
     if (this.phase === "betting") this.drawBetPortrait(ctx, p, y0, w);
     else if (this.phase === "ready") this.pbtn({ id: "change", x: p.W / 2, y: y0 + 60, w, h: 50, label: "Change bet", icon: "undo", style: "dark", size: 16, iconSize: 18, fn: () => this.changeBet() });
     else if (this.phase === "player") this.drawActionsPortrait(p, y0, w);
-  }
-
-  drawBetPortrait(ctx, p, y0, w) {
-    const a = this.app, r = this.rules, cap = this.cap, half = this.halfAmount(), allin = this.allInAmount();
-    // the chips, one row across
-    const denoms = this.rackDenoms(), step = w / denoms.length, d = Math.min(48, step - 8);
-    denoms.forEach((dn, i) => {
-      const x = p.X(12 + step * (i + 0.5)), y = p.Y(y0 + 28), id = "chip" + dn, ok = this.pending + dn <= cap, pressed = a.isPressed(id);
-      ctx.save(); if (!ok) ctx.globalAlpha = 0.35;
-      a.assets.chip(ctx, dn, x, y + (pressed ? 3 * p.u : 0), d * p.u);
-      ctx.restore();
-      a.hit({ id, x, y, w: step * p.u, h: 56 * p.u, enabled: ok, disabledTip: this.pending + dn > r.max_bet ? `Table maximum is ${fmtMoney(r.max_bet)}` : "Not enough chips", fn: () => this.onChip(dn) });
-    });
-    // half or max / all in / undo / clear / double / rebet
-    const rb = this.rebetAmount(), items = [
-      this.unlimited
-        ? { id: "max", label: "HALF", style: "amber", wt: 1.5, en: half >= r.min_bet && this.pending !== half, fn: () => this.onMax(), tip: "Not enough chips" }
-        : { id: "max", label: "MAX", style: "amber", wt: 1.5, en: this.wallet.balance >= r.max_bet && this.pending !== r.max_bet, fn: () => this.onMax(), tip: "Not enough chips for the table maximum" },
-      { id: "allin", label: "ALL IN", style: "red", wt: 1.6, en: allin >= r.min_bet && this.pending !== allin, fn: () => this.onAllIn(), tip: "Not enough chips" },
-      { id: "undo", icon: "undo", wt: 1, en: !!this.betChips.length, fn: () => this.onUndo(), tip: "Nothing to undo" },
-      { id: "clear", icon: "close", wt: 1, en: this.pending > 0, fn: () => this.onClear(), tip: "No bet placed" },
-      { id: "x2", icon: "x2", wt: 1, en: this.pending > 0 && this.pending * 2 <= cap, fn: () => this.onX2(), tip: "Can't double the bet" },
-      { id: "rebet", label: "Rebet", wt: 1.7, en: rb >= r.min_bet && rb !== this.pending, fn: () => this.onRebet(), tip: "No previous bet" },
-    ];
-    const gap = 6, unit = (w - gap * (items.length - 1)) / items.reduce((t, it) => t + it.wt, 0);
-    let x = 12;
-    for (const it of items) {
-      const bw = unit * it.wt;
-      this.pbtn({ id: it.id, x: x + bw / 2, y: y0 + 80, w: bw, h: 40, label: it.label, icon: it.icon, iconSize: 17, style: it.style || "dark", size: 12.5, enabled: it.en, disabledTip: it.tip, fn: it.fn });
-      x += bw + gap;
-    }
-    const direct = this.pending === 0 && rb >= r.min_bet;
-    this.pbtn({ id: "deal", x: p.W / 2, y: y0 + 134, w, h: 50, label: this.dealLabel(direct), icon: direct ? null : "cards", style: "gold", size: 17, iconSize: 19, enabled: direct || this.pending >= r.min_bet, disabledTip: `Minimum bet is ${fmtMoney(r.min_bet)}`, fn: () => this.onDeal() });
-  }
-
-  drawActionsPortrait(p, y0, w) {
-    const st = this.askInfo?.st;
-    if (!st) return;
-    const btn = (act, x, y, bw, bh, size) => {
-      const [label, style, icon] = ACTION_INFO[act], [ok, why] = st[act];
-      this.pbtn({ id: "act" + act, x, y, w: bw, h: bh, label, style, icon, size, iconSize: size + 2, enabled: ok, disabledTip: why, fn: () => this.onAction(act) });
-    };
-    const hints = this.app.store.settings.hints !== "off", hw = hints ? 78 : 0, big = (w - 8 - (hints ? hw + 8 : 0)) / 2;
-    btn("hit", 12 + big / 2, y0 + 28, big, 50, 17);
-    btn("stand", 12 + big * 1.5 + 8, y0 + 28, big, 50, 17);
-    if (hints) this.pbtn({ id: "hint", x: 12 + w - hw / 2, y: y0 + 28, w: hw, h: 50, label: "Hint", icon: "hint", style: "ghost", size: 13, iconSize: 15, fn: () => this.onHint() });
-    const third = (w - 16) / 3;
-    ["double", "split", "surrender"].forEach((act, i) => btn(act, 12 + third / 2 + i * (third + 8), y0 + 88, third, 44, 14));
   }
 
   drawDealerPortrait(p, y0, w) {
@@ -492,6 +433,7 @@ export class OnlineScene extends TableScene {
     a.text("vs", 800 - total / 2 + L.w + gap / 2, y + 1, { size: 11, color: "#8d8470", shadow: null });
   }
 
+  actionStatusNow() { return this.askInfo?.st; }
   statusText() {
     const s = this.s, name = (r) => s[r]?.name || (r === "dealer" ? "the dealer" : "the player");
     if (performance.now() < this.holdUntil || !this.idle()) return this.status;

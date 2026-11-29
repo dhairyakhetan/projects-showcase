@@ -53,7 +53,7 @@ export class Store {
       const d = JSON.parse(raw), s = d.settings || {}, defs = DEFAULT_SETTINGS();
       for (const k of Object.keys(s)) if (k in defs) this.settings[k] = s[k];
       // Saves still on an old default ($1,000 / $10,000 start, $1,000 max bet) move to the new one ($100,000 / $10,000).
-      if (this.settings.start_bankroll === 100000 || this.settings.start_bankroll === 1000000) {
+      if ((s.limits_v || 0) < 2 && (this.settings.start_bankroll === 100000 || this.settings.start_bankroll === 1000000)) {
         this.settings.start_bankroll = defs.start_bankroll;
         if (s.rules && s.rules.max_bet === 100000) s.rules.max_bet = 1000000;
       }
