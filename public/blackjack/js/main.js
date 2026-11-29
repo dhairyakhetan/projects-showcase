@@ -69,14 +69,11 @@ const waitFor = (net) => new Promise((resolve) => {
 app.playOnline = async ({ code } = {}) => {
   const mine = identity().last;
   let role = code && mine && mine.room === code ? mine.role : null;                 // reloaded, or the same invite again: straight back to your seat
-  if (!role) role = await app.openModal({ title: "Play online", width: 700, cancel: null,
-    body: "Two people, one table, no bots. The dealer runs the table and the player bets and plays. Which side are you?",
-    buttons: [{ label: "Dealer", value: "dealer", style: "gold" }, { label: "Player", value: "player", style: "gold" }, { label: "Cancel", value: null, style: "dark" }] });
-  if (!role) return;
   let create = false, stake = "mid";
+  // first: a new table or a friend's; then which side of it you're on
   if (!code) {
-    const how = await app.openModal({ title: role === "dealer" ? "You're the dealer" : "You're the player", width: 700, cancel: null,
-      body: "Start a new table, or join the one your friend made?",
+    const how = await app.openModal({ title: "Play online", width: 700, cancel: null,
+      body: "Two people, one table, no bots. Start a new table, or join the one your friend made?",
       buttons: [{ label: "Create a table", value: "create", style: "gold" }, { label: "Join with a code", value: "join", style: "dark" }, { label: "Back", value: null, style: "dark" }] });
     if (!how) return;
     if (how === "join") {
@@ -84,13 +81,17 @@ app.playOnline = async ({ code } = {}) => {
       if (!c) return;
       if (!/^[a-z]{4}$/i.test(c)) { app.toast("A table code is four letters", "bad"); return; }
       code = c.toUpperCase();
-    } else {
-      create = true;
-      stake = await app.openModal({ title: "Starting chips", width: 760, cancel: null,
-        body: "What the player starts with. The dealer is the house, so only the player has chips to lose.",
-        buttons: [{ label: "$10,000", value: "low", style: "dark" }, { label: "$100,000", value: "mid", style: "gold" }, { label: "$1,000,000", value: "high", style: "dark" }, { label: "Cancel", value: null, style: "dark" }] });
-      if (!stake) return;
-    }
+    } else create = true;
+  }
+  if (!role) role = await app.openModal({ title: create ? "Your table: which side are you?" : "Which side are you?", width: 700, cancel: null,
+    body: "The dealer runs the table and plays the house. The player bets and plays the hand.",
+    buttons: [{ label: "Dealer", value: "dealer", style: "gold" }, { label: "Player", value: "player", style: "gold" }, { label: "Back", value: null, style: "dark" }] });
+  if (!role) return;
+  if (create) {
+    stake = await app.openModal({ title: "Starting chips", width: 760, cancel: null,
+      body: "What the player starts with. The dealer is the house, so only the player has chips to lose.",
+      buttons: [{ label: "$10,000", value: "low", style: "dark" }, { label: "$100,000", value: "mid", style: "gold" }, { label: "$1,000,000", value: "high", style: "dark" }, { label: "Cancel", value: null, style: "dark" }] });
+    if (!stake) return;
   }
   const name = await app.playerName();
   if (!name) return;

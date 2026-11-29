@@ -147,6 +147,12 @@ next.config.ts                experimental.globalNotFound + file tracing for /po
     sideways (cancel goes back). **Online play never asks** — on a phone it just uses the
     upright layout (he said so). Popups in `core.js` now never exceed the window and stack
     their buttons when they don't fit side by side (both games use this).
+  - **Popups animate** (`core.js`, both games): a popup eases in (fade, slight grow), a closed
+    one keeps drawing for ~170 ms as it fades and sinks (`app.leaving`, no clicks), and the
+    dimmed backdrop (`app.dim`) eases instead of blinking — so one popup hands over to the next
+    without a flash. The DOM text box (`#ask`) pops in the same way. Button shine is clipped to
+    the pill (unclipped, its corners stuck out as little "ears"). **Play online asks Create /
+    Join first, then Dealer / Player**, then starting chips for a new table.
   - **Unlimited bet**: max bet can be "No limit" (up to the whole balance, HALF button).
     The chip rack is dynamic (`rackWindow` in `engine.js`): above $100k the $5 and $25 chips
     drop off and $10K / $50K appear on the right, and so on up; big chips are drawn

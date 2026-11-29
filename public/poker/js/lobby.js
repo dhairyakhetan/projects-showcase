@@ -8,10 +8,11 @@ import { displayTab as cDisplay } from "./compact.js";
 import { avatarPicker } from "./picker.js";
 import { rulesView } from "./rules.js";
 
+// labelled by starting cash, the number people understand; the minimum bet is always 1% of it
 const STAKES = [
-  ["low", "10 / 20", "2,000 chips each"],
-  ["mid", "50 / 100", "10,000 chips each"],
-  ["high", "500 / 1,000", "100,000 chips each"],
+  ["low", "$2,000"],
+  ["mid", "$10,000"],
+  ["high", "$100,000"],
 ];
 
 export class LobbyScene {
@@ -23,7 +24,7 @@ export class LobbyScene {
   async pickStake(title) {
     return this.app.openModal({
       title, width: 940, cancel: null,
-      body: "Blinds, and the chips everyone starts with. It's play money, so no one can lose a thing.",
+      body: "How much cash everyone starts with. The minimum bet is 1% of it. It's play money, so no one can lose a thing.",
       buttons: [...STAKES.map(([v, l]) => ({ label: l, value: v, style: v === "low" ? "gold" : "dark" })), { label: "Cancel", value: null }],
     });
   }

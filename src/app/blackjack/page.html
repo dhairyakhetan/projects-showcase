@@ -102,6 +102,11 @@
   @media (max-height: 520px) { header { height: 36px; } .logo, .back, .ctl, .swap { padding: 0 14px; } .tab { display: none; } }
   @media (max-width: 760px) { .tab, .ctl b, .swap em, .swap span { display: none; } .swap { padding: 0 14px; } .back .lbl { display: none; } .ctl { padding: 0 16px; } }
   @media (display-mode: standalone) and (orientation: portrait), (display-mode: fullscreen) and (orientation: portrait) { #rotate { display: block; } }
+  /* the text box eases in like the canvas popups */
+  #ask:not([hidden]) { animation: ask-dim .2s ease-out both; }
+  #ask:not([hidden]) form { animation: ask-pop .26s cubic-bezier(.2, 1.3, .4, 1) both; }
+  @keyframes ask-dim { from { background: rgba(0,0,0,0); } }
+  @keyframes ask-pop { from { opacity: 0; transform: translateY(14px) scale(.95); } }
 </style>
 </head>
 <body>
