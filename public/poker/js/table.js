@@ -6,7 +6,7 @@ import { identity, saveIdentity } from "./net.js";
 import { shareLink } from "/blackjack/js/share.js";
 import { drawAvatar, parse, faceOf } from "./avatar.js";
 import { TablePanel } from "./panel.js";
-import { isPhone, ui, designUi, phoneBox } from "./ui.js";
+import { isPhone, isUpright, ui, designUi, phoneBox } from "./ui.js";
 
 const PLATE_W = 206, PLATE_H = 62;   // a seat's plate in its own units; phones scale the whole seat down
 // plate centres by seat relative to you: bottom, lower-left, upper-left, top, upper-right, lower-right
@@ -25,6 +25,10 @@ const CASH = [500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 250000, 100000
 const fmt = (n) => "$" + Math.round(n).toLocaleString("en-US");
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const now = () => performance.now();
+const shade = (hex, k) => {   // lighten (k > 0) or darken (k < 0) a #rrggbb colour
+  const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(k > 0 ? v + (255 - v) * k : v * (1 + k)));
+  return `rgb(${c[0]},${c[1]},${c[2]})`;
+};
 
 export class TableScene {
   constructor(app, { net, state }) {
@@ -240,6 +244,7 @@ export class TableScene {
   layout() {
     const a = this.app, [vx0, vy0, vx1] = a.view, { W, H } = phoneBox(a), f = (vx1 - vx0) / W;
     if (!isPhone(a)) return { phone: false, f, z: 1, ...DESKTOP };
+    if (isUpright(a)) return this.layoutUpright(W, H, f, vx0, vy0);
     const P = (x, y) => [vx0 + x * f, vy0 + y * f], TOP = 44, BAR = 62, top = TOP, bot = H - BAR, rh = bot - top;
     const plateW = Math.min(158, W * 0.22), z = (plateW * f) / PLATE_W, local = plateW / PLATE_W;   // css px per local unit
     const sx = Math.max(plateW / 2 + 30, W * 0.13), tx = Math.max(plateW / 2 + 30, W * 0.2);
@@ -260,12 +265,73 @@ export class TableScene {
     };
   }
 
+  /**
+   * A phone held upright: a tall table. Seats run down both sides (two left, two right), one at
+   * the top and you at the bottom with your cards above your plate; the board sits in the middle
+   * and the buttons under your thumb. Everything is in real CSS px, like the sideways phone layout.
+   */
+  layoutUpright(W, H, f, vx0, vy0) {
+    const P = (x, y) => [vx0 + x * f, vy0 + y * f], TOP = 52, BAR = 72, top = TOP, bot = H - BAR, tag = 26;
+    // on a short upright screen everything shrinks together (down to 72%) until the rows have room between them
+    const need = (k) => 6 + 2 * (34 * 1.333 * 0.7 + PLATE_H * 0.767 * k) + 3 * tag + 24 + 52 * 1.333 * k + 70 * 1.333 * k + 4 * 10 + 30;
+    let sk = 1;
+    while (sk > 0.72 && need(sk) > bot - top) sk -= 0.02;
+    const plateW = Math.min(158, W * 0.38) * sk, z = (plateW * f) / PLATE_W, local = plateW / PLATE_W, plateH = PLATE_H * local;
+    const xl = 28 + plateW / 2, xr = W - 8 - plateW / 2, cx = W / 2;
+    const oppPx = Math.min(34, W * 0.085) * sk, oppH = oppPx * 1.333, mePx = Math.min(70, W * 0.17) * sk, meH = mePx * 1.333, card = 129 * local;
+    const cardW = Math.min(52, (W - 40) / 5.6) * sk, cardH = cardW * 1.333, dx = cardW * 1.1;
+    // stacked from the top and the bottom; the rows in between share what is left evenly
+    const topY = top + 6 + oppH * 0.7 + plateH / 2;
+    const meY = bot - plateH / 2 - 8, meCardsTop = meY - plateH / 2 - meH + 16;
+    const y0 = topY + plateH / 2 + tag, y1 = meCardsTop - 20;
+    const row = oppH * 0.7 + plateH + tag, boardH = 24 + cardH;
+    const gap = Math.max(2, (y1 - y0 - 2 * row - boardH) / 4);
+    const upY = y0 + gap + oppH * 0.7 + plateH / 2;
+    const by = upY + plateH / 2 + tag + gap + 24 + cardH / 2;
+    const loY = by + cardH / 2 + gap + oppH * 0.7 + plateH / 2;
+    const pos = [[cx, meY], [xl, loY], [xl, upY], [cx, topY], [xr, upY], [xr, loY]].map(([x, y]) => P(x, y));
+    // side seats: the action tag under the outer half of the plate, the bet under the inner half
+    const bY = (y) => y + plateH / 2 + 13;
+    const bet = [[cx + mePx * 1.1 + 22, meY - plateH / 2 - meH / 2 + 8], [xl + plateW * 0.2, bY(loY)], [xl + plateW * 0.2, bY(upY)],
+      [cx + plateW / 2 + 22, topY], [xr - plateW * 0.2, bY(upY)], [xr - plateW * 0.2, bY(loY)]].map(([x, y]) => P(x, y));
+    return {
+      phone: true, upright: true, f, z, minPx: 11, W, H, TOP, BAR, plateW, felt: { x0: 14, x1: W - 14, y0: top + 4, y1: bot - 2 },
+      center: P(cx, by), dealY: vy0 + by * f, pot: P(cx, by - cardH / 2 - 14), chipD: 20 * f, betDx: 28 * f,
+      pos, bet, board: { y: vy0 + by * f, dx: dx * f, scale: (cardW * f) / 129 },
+      tagDx: [0, -0.24, -0.24, 0, 0.24, 0.24].map((k) => k * PLATE_W),
+      opp: { dx: (oppPx * 0.36) / local, dy: (plateH / 2 + oppH * 0.5 - oppH * 0.3) / local, cx: -PLATE_W * 0.18, sc: oppPx / card },
+      me: { dx: (mePx * 0.54) / local, dy: (plateH / 2 + meH / 2 - 16) / local, sc: mePx / card },
+      result: P(cx, by - cardH / 2 - 14), resultPill: 12.5 * f, betPill: 11 * f, potPill: 12 * f, lineStep: 0,
+      you: [vx0 + cx * f, vy0 + (meCardsTop - 10) * f, 12 * f], youAlign: "center",
+    };
+  }
+
+  /** The upright table: a tall felt with a padded rail, in the colour picked in Display. */
+  drawFeltUpright(ctx, L) {
+    const a = this.app, [vx0, vy0, vx1, vy1] = a.view, f = L.f, F = L.felt;
+    const col = { green: "#1d7a46", blue: "#1d5c98", red: "#8e1f2b", purple: "#5c3288", black: "#3a3e44" }[a.store.settings.felt] || "#1d7a46";
+    ctx.fillStyle = "#0b0d0c"; ctx.fillRect(vx0 - 10, vy0 - 10, vx1 - vx0 + 20, vy1 - vy0 + 20);
+    const x0 = vx0 + F.x0 * f, x1 = vx0 + F.x1 * f, y0 = vy0 + F.y0 * f, y1 = vy0 + F.y1 * f, r = (x1 - x0) / 2;
+    ctx.save();
+    ctx.shadowColor = "rgba(0,0,0,0.6)"; ctx.shadowBlur = 24 * f;
+    roundRect(ctx, x0, y0, x1 - x0, y1 - y0, r); ctx.fillStyle = "#2a1c12"; ctx.fill();
+    ctx.restore();
+    const rail = ctx.createLinearGradient(x0, 0, x1, 0);
+    rail.addColorStop(0, "#3b2718"); rail.addColorStop(0.5, "#5a3d26"); rail.addColorStop(1, "#3b2718");
+    roundRect(ctx, x0, y0, x1 - x0, y1 - y0, r); ctx.fillStyle = rail; ctx.fill();
+    const m = 12 * f, g = ctx.createRadialGradient((x0 + x1) / 2, (y0 + y1) / 2, 0, (x0 + x1) / 2, (y0 + y1) / 2, (y1 - y0) * 0.6);
+    g.addColorStop(0, shade(col, 0.12)); g.addColorStop(1, shade(col, -0.3));
+    roundRect(ctx, x0 + m, y0 + m, x1 - x0 - 2 * m, y1 - y0 - 2 * m, r - m); ctx.fillStyle = g; ctx.fill();
+    ctx.strokeStyle = "rgba(233,196,106,0.35)"; ctx.lineWidth = 1.2 * f; ctx.setLineDash([5 * f, 5 * f]);
+    roundRect(ctx, x0 + m * 1.7, y0 + m * 1.7, x1 - x0 - 3.4 * m, y1 - y0 - 3.4 * m, r - m * 1.7); ctx.stroke(); ctx.setLineDash([]);
+  }
+
   // ------------------------------------------------------------ drawing
   draw(ctx) {
     const a = this.app, s = this.s, t = now(), k = a.touch ? 1.3 : 1, [vx0, vy0, vx1, vy1] = a.view;
     const L = (this.L = this.layout());
-    a.assets.felt(ctx, a, a.store.settings.felt, []);
-    if (L.phone) this.drawTopPhone(L); else this.drawTop(ctx, k, vx0, vx1);
+    if (L.upright) this.drawFeltUpright(ctx, L); else a.assets.felt(ctx, a, a.store.settings.felt, []);
+    if (L.upright) this.drawTopUpright(L); else if (L.phone) this.drawTopPhone(L); else this.drawTop(ctx, k, vx0, vx1);
     const h = s.hand;
     if (!s.started) { if (L.phone) this.drawWaitingPhone(ctx, L); else this.drawWaiting(ctx, k); }
     else this.drawBoard(ctx, t);
@@ -289,7 +355,8 @@ export class TableScene {
   /** The owner's card when someone asks to join: who they are, and the cash they'll start with. */
   drawRequest(u, phone) {
     const s = this.s, r = s.requests[0], cash = this.reqCash(r), ctx = this.app.ctx;
-    const cw = phone ? Math.min(430, u.W - 24) : 560, ch = phone ? 164 : 236, cx = phone ? u.W / 2 : 800, top = phone ? 48 : 100, left = cx - cw / 2;
+    const tall = phone && u.W < 430;   // upright: Let in / Not now get their own row
+    const cw = phone ? Math.min(430, u.W - 24) : 560, ch = phone ? (tall ? 218 : 164) : 236, cx = phone ? u.W / 2 : 800, top = phone ? (tall ? 60 : 48) : 100, left = cx - cw / 2;
     u.panel(left, top, cw, ch, { r: 16, fill: "rgba(12,14,18,0.97)", border: "#e9c46a", shadow: true });
     u.hit({ id: "req-body", x: cx, y: top + ch / 2, w: cw, h: ch, press: () => {}, fn: () => {} });
     const av = phone ? 54 : 80, ax = left + (phone ? 40 : 60), ay = top + (phone ? 38 : 58);
@@ -301,9 +368,10 @@ export class TableScene {
     const sy = top + (phone ? 122 : 178), bh = phone ? 40 : 46;
     u.text("STARTING CASH", left + 16, sy - (phone ? 30 : 38), { size: phone ? 10.5 : 12, weight: "bold", family: "num", color: "#c9a85a", align: "left", shadow: null });
     u.button({ id: "rq-", x: left + 16 + bh / 2, y: sy, w: bh, h: bh, label: "−", style: "dark", size: 22, fn: () => this.stepCash(r, -1) });
-    u.button({ id: "rq-cash", x: left + 16 + bh + 8 + (phone ? 50 : 70), y: sy, w: phone ? 100 : 140, h: bh, label: fmt(cash), style: "ghost", size: phone ? 14 : 17, fn: () => this.typeCash(r) });
-    u.button({ id: "rq+", x: left + 16 + bh * 1.5 + 16 + (phone ? 100 : 140), y: sy, w: bh, h: bh, label: "+", style: "dark", size: 22, fn: () => this.stepCash(r, 1) });
-    const bw = phone ? 92 : 120, by = sy;
+    const cashW = tall ? cw - 32 - 2 * bh - 16 : phone ? 100 : 140;
+    u.button({ id: "rq-cash", x: left + 16 + bh + 8 + cashW / 2, y: sy, w: cashW, h: bh, label: fmt(cash), style: "ghost", size: phone ? 14 : 17, fn: () => this.typeCash(r) });
+    u.button({ id: "rq+", x: left + 16 + bh * 1.5 + 16 + cashW, y: sy, w: bh, h: bh, label: "+", style: "dark", size: 22, fn: () => this.stepCash(r, 1) });
+    const bw = tall ? (cw - 40) / 2 : phone ? 92 : 120, by = tall ? sy + 54 : sy;
     u.button({ id: "rq-yes", x: left + cw - 16 - bw / 2, y: by, w: bw, h: bh, label: "Let in", style: "green", size: phone ? 14 : 16, fn: () => { this.net.send({ t: "admit", rid: r.rid, chips: cash }); this.sound("pop", 0.6); } });
     u.button({ id: "rq-no", x: left + cw - 16 - bw * 1.5 - 8, y: by, w: bw, h: bh, label: "Not now", style: "dark", size: phone ? 13 : 15, fn: () => this.net.send({ t: "deny", rid: r.rid }) });
     if (s.requests.length > 1) u.text(`+${s.requests.length - 1} more waiting`, left + cw - 16, top + (phone ? 18 : 24), { size: phone ? 11 : 13, color: "#a99f88", shadow: null, align: "right" });
@@ -371,6 +439,18 @@ export class TableScene {
     const icons = [["fs", "fullscreen", () => a.toggleFullscreen()], ["snd", mono ? "mute" : "sound", () => a.toggleMute()], ["rules", "info", () => this.openPanel("rules")], ["settings", "gear", () => this.openPanel()], ["invite", "plus", () => this.invite()]];
     icons.forEach(([id, icon, fn], i) => u.button({ id, x: u.W - 28 - (icons.length - 1 - i) * 48, y: 24, w: 42, h: 38, icon, style: "ghost", iconSize: 18, fn }));
     void ctx; void L;
+  }
+
+  drawTopUpright() {
+    const a = this.app, u = ui(a), s = this.s, mono = a.store.settings.muted;
+    u.button({ id: "leave", x: 32, y: 27, w: 44, h: 40, icon: "back", style: "ghost", iconSize: 17, fn: () => this.leave() });
+    const w = Math.max(u.measure(s.code, { size: 15, weight: "bold", family: "num" }), u.measure(`min bet ${fmt(s.cfg.bb)}`, { size: 10.5, weight: "bold" })) + 26;
+    u.panel(62, 8, w, 38, { r: 12, fill: "rgba(10,12,14,0.86)", border: "rgba(233,196,106,0.5)", bw: 1.1 });
+    u.text(s.code, 62 + w / 2, 21, { size: 15, weight: "bold", family: "num", color: "#f6e3a8", shadow: null });
+    u.text(`min bet ${fmt(s.cfg.bb)}`, 62 + w / 2, 36, { size: 10.5, weight: "bold", color: "#bfb494", shadow: null });
+    const icons = [["snd", mono ? "mute" : "sound", () => a.toggleMute()], ["rules", "info", () => this.openPanel("rules")], ["settings", "gear", () => this.openPanel()], ["invite", "plus", () => this.invite()]];
+    if (document.fullscreenEnabled && u.W - 62 - w - 8 > 5 * 46) icons.unshift(["fs", "fullscreen", () => a.toggleFullscreen()]);
+    icons.forEach(([id, icon, fn], i) => u.button({ id, x: u.W - 30 - (icons.length - 1 - i) * 46, y: 27, w: 42, h: 40, icon, style: "ghost", iconSize: 18, fn }));
   }
 
   drawWaiting(ctx, k) {
@@ -505,17 +585,18 @@ export class TableScene {
     a.text(p.chips > 0 ? fmt(p.chips) : p.inHand && p.allin ? "ALL IN" : "BUSTED", tx, y + 14, { size: 17, weight: "bold", family: "num", color: p.chips > 0 ? "#f6e3a8" : "#f2a496", shadow: null });
     if (!p.connected) a.text("OFFLINE", x + PLATE_W / 2 - 8, y - PLATE_H / 2 - 9, { size: fs(11), weight: "bold", color: "#f06e64", align: "right", shadow: null });
     if (s.button === i && s.started) {
-      const dx = PLATE_W / 2 + 20;
-      ctx.beginPath(); ctx.arc(x + dx, y - 16, 15, 0, 7); ctx.fillStyle = "#f4efe0"; ctx.fill(); ctx.strokeStyle = "#8c7a40"; ctx.lineWidth = 2; ctx.stroke();
-      a.text("D", x + dx, y - 15, { size: 16, weight: "bold", color: "#1c1c1c", shadow: null });
+      const dx = L.upright ? PLATE_W / 2 - 4 : PLATE_W / 2 + 20, dy = L.upright ? -PLATE_H / 2 - 2 : -16;
+      ctx.beginPath(); ctx.arc(x + dx, y + dy, 15, 0, 7); ctx.fillStyle = "#f4efe0"; ctx.fill(); ctx.strokeStyle = "#8c7a40"; ctx.lineWidth = 2; ctx.stroke();
+      a.text("D", x + dx, y + dy + 1, { size: 16, weight: "bold", color: "#1c1c1c", shadow: null });
     }
     let tag = "", col = "#e9c46a";
     if (won) { tag = `WINS ${fmt(p.won)}`; col = "#ffd25a"; }
     else if (p.out && p.chips > 0) { tag = "SITTING OUT"; col = "#aab4c4"; }
     else if (folded) { tag = "FOLD"; col = "#aab4c4"; }
     else if (h?.phase !== "done" && p.last) { tag = p.last.toUpperCase(); col = p.allin ? "#ff9c8c" : "#e9c46a"; }
-    if (tag) this.pill(ctx, tag, x, y + PLATE_H / 2 + 16, col, fs(12.5));
-    if (h?.phase === "done" && p.handName && !p.folded && r !== 0) a.text(p.handName, x, y + PLATE_H / 2 + 40, { size: fs(13), color: won ? "#ffe9a8" : "#c9bda0", maxW: 230 });
+    if (L.upright && h?.phase === "done" && p.handName && !p.folded && !won && r !== 0) { tag = p.handName; col = "#c9bda0"; }
+    if (tag) this.pill(ctx, tag, x + (L.tagDx?.[r] || 0), y + PLATE_H / 2 + 16, col, fs(12.5));
+    if (!L.upright && h?.phase === "done" && p.handName && !p.folded && r !== 0) a.text(p.handName, x, y + PLATE_H / 2 + 40, { size: fs(13), color: won ? "#ffe9a8" : "#c9bda0", maxW: 230 });
     const tm = s.timer;
     if (tm && tm.seat === i) {
       const left = clamp(tm.ms - (t - this.recv), 0, tm.total), fr = left / tm.total;
@@ -524,7 +605,7 @@ export class TableScene {
     }
     ctx.restore();
     // your own hand name sits beside your cards
-    if (r === 0 && h?.phase === "done" && p.handName && !p.folded) a.text(p.handName, L.you[0], L.you[1], { size: L.you[2], weight: "bold", color: "#ffe9a8", align: "right", maxW: L.phone ? 130 * L.f : 240, shadow: "rgba(0,0,0,0.85)" });
+    if (r === 0 && h?.phase === "done" && p.handName && !p.folded) a.text(p.handName, L.you[0], L.you[1], { size: L.you[2], weight: "bold", color: "#ffe9a8", align: L.youAlign || "right", maxW: L.phone ? 130 * L.f : 240, shadow: "rgba(0,0,0,0.85)" });
     // the owner can remove anyone else (phones do it from the Players tab)
     if (!L.phone && s.you >= 0 && s.you === s.host && i !== s.you) {
       button(a, { id: "kick" + i, x: X + PLATE_W / 2 + 20, y: Y + 18, w: 26, h: 26, icon: "close", iconSize: 13, style: "dark", fn: () => this.net.send({ t: "kick", seat: i }) });
@@ -644,20 +725,44 @@ export class TableScene {
     ctx.fillStyle = g; ctx.fillRect(vx0 - 4, vy1 - barH, vx1 - vx0 + 8, barH + 4);
     ctx.fillStyle = "rgba(233,196,106,0.5)"; ctx.fillRect(vx0 - 4, vy1 - barH, vx1 - vx0 + 8, 1.5 * f);
     const cy = u.H - L.BAR / 2;
-    if (me && h?.you && h.phase !== "done" && !me.folded) u.text(`You have ${h.you}`, (u.px(L.you[0])), u.py(L.you[1]), { size: 12, weight: "bold", color: "#ffe9a8", align: "right", maxW: 130, shadow: "rgba(0,0,0,0.85)" });
+    if (me && h?.you && h.phase !== "done" && !me.folded) u.text(`You have ${h.you}`, (u.px(L.you[0])), u.py(L.you[1]), { size: 12, weight: "bold", color: "#ffe9a8", align: L.youAlign || "right", maxW: L.upright ? u.W - 40 : 130, shadow: "rgba(0,0,0,0.85)" });
     if (myTurn) {
-      if (this.sizing && o.canRaise) return this.drawSizingPhone(u, o);
+      if (this.sizing && o.canRaise) return L.upright ? this.drawSizingUpright(u, o) : this.drawSizingPhone(u, o);
       const gap = 8, avail = u.W - 24 - gap * (o.canRaise ? 2 : 1), fw = avail * 0.24, rw = o.canRaise ? avail * 0.36 : 0, cw = avail - fw - rw;
       const allInCall = o.toCall >= me.chips;
-      u.button({ id: "fold", x: 12 + fw / 2, y: cy, w: fw, h: 46, label: "Fold", style: "red", size: 16, fn: () => this.act("fold") });
-      u.button({ id: "call", x: 12 + fw + gap + cw / 2, y: cy, w: cw, h: 46, label: o.canCheck ? "Check" : allInCall ? `All in ${fmt(o.toCall)}` : `Call ${fmt(o.toCall)}`, style: "green", size: 16, fn: () => this.act("call") });
-      if (o.canRaise) u.button({ id: "raise", x: u.W - 12 - rw / 2, y: cy, w: rw, h: 46, label: o.bet ? "Bet…" : "Raise…", style: "amber", size: 16, fn: () => { this.sizing = true; this.setRaise(o.minTo); } });
+      const bh = L.upright ? 52 : 46;
+      u.button({ id: "fold", x: 12 + fw / 2, y: cy, w: fw, h: bh, label: "Fold", style: "red", size: 16, fn: () => this.act("fold") });
+      u.button({ id: "call", x: 12 + fw + gap + cw / 2, y: cy, w: cw, h: bh, label: o.canCheck ? "Check" : allInCall ? `All in ${fmt(o.toCall)}` : `Call ${fmt(o.toCall)}`, style: "green", size: 16, fn: () => this.act("call") });
+      if (o.canRaise) u.button({ id: "raise", x: u.W - 12 - rw / 2, y: cy, w: rw, h: bh, label: o.bet ? "Bet…" : "Raise…", style: "amber", size: 16, fn: () => { this.sizing = true; this.setRaise(o.minTo); } });
       return;
     }
     u.text(this.barMessage(), u.W / 2, cy, { size: 14, color: "#e9dfc2", shadow: "rgba(0,0,0,0.85)", maxW: u.W - 190 });
     if (me && me.chips === 0 && !(h && h.phase !== "done" && me.inHand)) u.button({ id: "rebuy", x: u.W - 92, y: cy, w: 160, h: 44, label: `Rebuy ${fmt(s.cfg.stack)}`, style: "gold", size: 14, fn: () => this.net.send({ t: "rebuy" }) });
     else if (me && me.out) u.button({ id: "back-in", x: u.W - 78, y: cy, w: 132, h: 44, label: "I'm back", style: "green", size: 15, fn: () => this.net.send({ t: "sitout", v: false }) });
     else if (me && s.started) u.button({ id: "sitout", x: u.W - 60, y: cy, w: 96, h: 40, label: "Sit out", style: "ghost", size: 13, fn: () => this.net.send({ t: "sitout", v: true }) });
+  }
+
+  /** Upright: presets, then a full-width slider with − and +, then cancel and confirm. */
+  drawSizingUpright(u, o) {
+    const a = this.app, ctx = a.ctx, [vx0, , vx1, vy1] = a.view, f = u.f, sheetH = 172, to = this.raise.to, isMax = to >= o.maxTo;
+    const y0 = u.H - sheetH;
+    ctx.fillStyle = "rgba(4,5,5,0.97)"; ctx.fillRect(vx0 - 4, vy1 - sheetH * f, vx1 - vx0 + 8, sheetH * f + 4);
+    ctx.fillStyle = "rgba(233,196,106,0.6)"; ctx.fillRect(vx0 - 4, vy1 - sheetH * f, vx1 - vx0 + 8, 1.5 * f);
+    const presets = [["Min", o.minTo], ["½ pot", this.presetTo(0.5)], ["¾ pot", this.presetTo(0.75)], ["Pot", this.presetTo(1)], ["All in", o.maxTo]];
+    const gap = 6, pw = (u.W - 24 - gap * 4) / 5;
+    presets.forEach(([l, v], n) => u.button({ id: "pre" + n, x: 12 + pw / 2 + n * (pw + gap), y: y0 + 26, w: pw, h: 38, label: l, style: "dark", size: 13, fn: () => this.setRaise(v) }));
+    const ry = y0 + 78, step = this.s.cfg.bb;
+    u.button({ id: "size-", x: 34, y: ry, w: 44, h: 44, label: "−", style: "dark", size: 24, fn: () => this.setRaise(this.raise.to - step) });
+    u.button({ id: "size+", x: u.W - 34, y: ry, w: 44, h: 44, label: "+", style: "dark", size: 24, fn: () => this.setRaise(this.raise.to + step) });
+    const sx0 = 74, sw = u.W - 148, fr = (to - o.minTo) / Math.max(1, o.maxTo - o.minTo);
+    u.rrect(sx0, ry - 4, sw, 8, 4); ctx.fillStyle = "rgba(255,255,255,0.14)"; ctx.fill();
+    u.rrect(sx0, ry - 4, Math.max(6, sw * fr), 8, 4); ctx.fillStyle = "#e9a233"; ctx.fill();
+    u.circle(sx0 + sw * fr, ry, 15); ctx.fillStyle = "#fad670"; ctx.fill(); ctx.strokeStyle = "#7a520e"; ctx.lineWidth = 2 * f; ctx.stroke();
+    const at = (dx) => this.setRaise(o.minTo + clamp((u.px(dx) - sx0) / sw, 0, 1) * (o.maxTo - o.minTo));
+    u.hit({ id: "slider", x: sx0 + sw / 2, y: ry, w: sw + 30, h: 50, press: at, drag: at, fn: () => {} });
+    const cy = y0 + 136, xw = 96;
+    u.button({ id: "size-x", x: 12 + xw / 2, y: cy, w: xw, h: 48, label: "Cancel", style: "dark", size: 15, fn: () => { this.sizing = false; a.invalidate(); } });
+    u.button({ id: "raise", x: (12 + xw + 8 + u.W - 12) / 2, y: cy, w: u.W - 24 - xw - 8, h: 48, label: isMax ? `All in ${fmt(to)}` : `${o.bet ? "Bet" : "Raise to"} ${fmt(to)}`, style: "amber", size: 17, fn: () => { this.sizing = false; this.act(isMax ? "allin" : "raise", to); } });
   }
 
   drawSizingPhone(u, o) {

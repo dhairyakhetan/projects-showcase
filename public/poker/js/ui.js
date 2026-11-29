@@ -4,6 +4,8 @@
 import { button, panel } from "/blackjack/js/core.js";
 import { drawAvatar } from "./avatar.js";
 
+/** A phone held upright: the poker table has its own tall layout for this (no more "turn your phone"). */
+export const isUpright = (app) => { const c = app.canvas; return c.clientHeight > c.clientWidth && c.clientWidth < 700; };
 export const isPhone = (app) => app.canvas.clientHeight < 520 || app.canvas.clientWidth < 720;
 
 /**

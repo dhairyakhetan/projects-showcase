@@ -8,7 +8,6 @@ import { Net, identity, saveIdentity, newCode } from "./net.js";
 import { LobbyScene, ProfileScene, RulesScene } from "./lobby.js";
 import { TableScene } from "./table.js";
 import { isPhone, phoneBox } from "./ui.js";
-import { landscapeFirst } from "/blackjack/js/landscape.js";
 
 const $ = (id) => document.getElementById(id);
 const stage = $("stage"), canvas = $("game");
@@ -31,11 +30,10 @@ app.ensureFelt = async (k) => {
   if (assets.img[n]) return;
   try { assets.img[n] = await createImageBitmap(await (await fetch(`/poker/img/${n}.jpg`)).blob()); app.invalidate(); } catch { /* keeps the old felt */ }
 };
-/** A phone plays best full screen and sideways; this has to run inside a tap. */
+/** A phone plays best full screen (either way up); this has to run inside a tap. */
 app.goFull = () => {
-  if (!app.touch || !isPhone(app) || document.fullscreenElement) return;
+  if (!app.touch || !isPhone(app) || document.fullscreenElement || !document.fullscreenEnabled) return;
   app.toggleFullscreen(true);
-  try { screen.orientation?.lock?.("landscape")?.catch(() => {}); } catch { /* not supported */ }
 };
 app.quit = () => { store.save(); location.href = "/home"; };
 
@@ -69,7 +67,6 @@ app.playerName = async () => {
 app.openTable = async ({ code, create = false, stake = "low", bots = 0 }) => {
   const name = await app.playerName();
   if (!name) return;
-  if (!(await landscapeFirst())) return;
   app.toast(create ? "Setting up your table ..." : "Joining ...", "info", 6);
   for (let attempt = 0; attempt < 4; attempt++) {
     const room = create ? newCode() : code.toUpperCase();

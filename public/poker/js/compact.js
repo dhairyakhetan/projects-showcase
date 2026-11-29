@@ -79,15 +79,22 @@ const cycle = (list, v, d) => list[(list.indexOf(v) + d + list.length) % list.le
 
 export function tableTab(u, sc, x, y, w, h, isHost) {
   const s = sc.s, cfg = s.cfg, owner = s.seats[s.host], send = (k, list, d) => () => sc.net.send({ t: "settings", [k]: cycle(list, cfg[k], d) });
-  u.panel(x, y, w, 54, { r: 12, fill: "rgba(30,26,12,0.9)", border: "rgba(233,196,106,0.5)", bw: 1.2 });
+  const narrow = w < 420, hh = narrow ? 104 : 54;   // upright: the owner on one line, the buttons under it
+  u.panel(x, y, w, hh, { r: 12, fill: "rgba(30,26,12,0.9)", border: "rgba(233,196,106,0.5)", bw: 1.2 });
   if (owner) u.avatar(parse(faceOf(owner)), x + 32, y + 27, 40, "#e9c46a");
   if (isHost) u.hit({ id: "secret", x: x + 32, y: y + 27, w: 48, h: 48, fn: () => sc.secretTap() });
   u.text("TABLE OWNER", x + 62, y + 15, { size: 10.5, weight: "bold", family: "num", color: GOLD, align: "left", shadow: null });
-  u.text((owner ? owner.name : "No owner") + (isHost ? " (you)" : ""), x + 62, y + 35, { size: 17, weight: "bold", family: "display", color: "#f6e3a8", align: "left", shadow: null, maxW: w - 380 });
-  u.button({ id: "p-invite", x: x + w - (isHost ? 258 : 80), y: y + 27, w: isHost ? 120 : 140, h: 38, label: isHost ? "Copy link" : "Copy invite link", style: "dark", size: 13, fn: () => sc.invite() });
-  if (isHost) u.button({ id: "p-close", x: x + w - 66, y: y + 27, w: 112, h: 38, label: "Close table", style: "red", size: 13, fn: () => sc.closeTable() });
+  u.text((owner ? owner.name : "No owner") + (isHost ? " (you)" : ""), x + 62, y + 35, { size: 17, weight: "bold", family: "display", color: "#f6e3a8", align: "left", shadow: null, maxW: narrow ? w - 74 : w - 380 });
+  if (narrow) {
+    const bw = isHost ? (w - 32) / 2 : w - 24, by = y + 76;
+    u.button({ id: "p-invite", x: x + 12 + bw / 2, y: by, w: bw, h: 38, label: "Copy invite link", style: "dark", size: 13, fn: () => sc.invite() });
+    if (isHost) u.button({ id: "p-close", x: x + w - 12 - bw / 2, y: by, w: bw, h: 38, label: "Close table", style: "red", size: 13, fn: () => sc.closeTable() });
+  } else {
+    u.button({ id: "p-invite", x: x + w - (isHost ? 258 : 80), y: y + 27, w: isHost ? 120 : 140, h: 38, label: isHost ? "Copy link" : "Copy invite link", style: "dark", size: 13, fn: () => sc.invite() });
+    if (isHost) u.button({ id: "p-close", x: x + w - 66, y: y + 27, w: 112, h: 38, label: "Close table", style: "red", size: 13, fn: () => sc.closeTable() });
+  }
   const secret = isHost && sc.secretOpen, rows = secret ? 4 : 3;
-  const cw = (w - 20) / 2, rh = Math.min(66, (h - 72) / rows), y0 = y + 66, c = [x, x + cw + 20];
+  const cw = (w - 20) / 2, rh = Math.min(narrow ? 74 : 66, (h - hh - 18) / rows), y0 = y + hh + 12, c = [x, x + cw + 20];
   const cell = (i) => ({ x: c[i % 2], y: y0 + Math.floor(i / 2) * rh, w: cw });
   const edge = Number(cfg.ownerEdge === true ? 0.8 : cfg.ownerEdge) || 0;
   stepper(u, { id: "c-sb", name: "Minimum bet", text: fmt(cfg.bb), ...cell(0), enabled: isHost, prev: send("sb", SB, -1), next: send("sb", SB, 1) });
@@ -103,7 +110,30 @@ export function tableTab(u, sc, x, y, w, h, isHost) {
   if (!isHost) u.text(`Only ${owner?.name || "the owner"} can change these.`, x, y + h - 4, { size: 12, color: "#a99f88", align: "left", shadow: null });
 }
 
+/** Upright: one player per row; their name on top, the owner's buttons underneath. */
+function playersColumn(u, sc, x, y, w, h, isHost) {
+  const s = sc.s, seated = s.seats.map((p, i) => (p ? { p, i } : null)).filter(Boolean), rh = isHost ? 92 : 58;
+  seated.forEach(({ p, i }, n) => {
+    const top = y + n * (rh + 6);
+    u.panel(x, top, w, rh, { r: 10, fill: "rgba(24,26,30,0.9)", border: i === s.host ? "rgba(233,196,106,0.6)" : "rgba(255,255,255,0.1)", bw: 1.1 });
+    u.avatar(parse(faceOf(p)), x + 28, top + 29, 40, i === s.host ? "#e9c46a" : null);
+    u.text(p.name, x + 56, top + 20, { size: 15, weight: "bold", color: i === s.you ? "#f6e3a8" : "#f4ecd8", align: "left", shadow: null, maxW: w - 66 });
+    const tag = [i === s.host ? "OWNER" : "", p.bot ? "BOT" : "", i === s.you ? "YOU" : "", !p.connected ? "OFFLINE" : "", p.out ? "OUT" : ""].filter(Boolean).join(" · ");
+    u.text(`${fmt(p.chips)}${tag ? "  ·  " + tag : ""}`, x + 56, top + 39, { size: 11, weight: "bold", family: "num", color: GOLD, align: "left", shadow: null, maxW: w - 66 });
+    if (!isHost) return;
+    const by = top + 70;
+    u.button({ id: "cash" + i, x: x + 12 + 60, y: by, w: 120, h: 34, label: `Cash ${fmt(p.chips)}`, style: "ghost", size: 12, fn: () => sc.editChips(i) });
+    if (i !== s.you) {
+      u.button({ id: "rm" + i, x: x + w - 12 - 32, y: by, w: 64, h: 34, label: "Kick", style: "red", size: 12, fn: () => sc.net.send({ t: "kick", seat: i }) });
+      if (!p.bot) u.button({ id: "own" + i, x: x + w - 12 - 64 - 8 - 50, y: by, w: 100, h: 34, label: "Make owner", style: "dark", size: 12, fn: () => sc.makeOwner(i, p.name) });
+    }
+  });
+  if (isHost) u.button({ id: "p-addbot", x: x + w / 2, y: y + seated.length * (rh + 6) + 24, w: 160, h: 40, label: "Add a bot", icon: "hint", style: "dark", size: 13, iconSize: 15, enabled: s.seats.some((p) => !p), fn: () => sc.net.send({ t: "bot" }) });
+  void h;
+}
+
 export function playersTab(u, sc, x, y, w, h, isHost) {
+  if (w < 420) return playersColumn(u, sc, x, y, w, h, isHost);
   const s = sc.s, app = u.app, cw = (w - 16) / 2, rows = 3;
   const seated = s.seats.map((p, i) => (p ? { p, i } : null)).filter(Boolean), rh = Math.min(58, (h - 50) / rows);
   seated.forEach(({ p, i }, n) => {
@@ -130,9 +160,11 @@ export function compactPanel(u, sc, panelObj) {
   app.hit({ id: "pbg", x: 800, y: 450, w: 8000, h: 6000, press: () => {}, fn: () => {} });
   const m = 6, w = u.W - m * 2, h = u.H - m * 2;
   u.panel(m, m, w, h, { r: 14, fill: "rgba(14,16,19,0.98)", border: "rgba(233,196,106,0.7)", shadow: true });
-  const tabs = [["table", "Table"], ["players", "Players"], ["avatar", "Avatar"], ["display", "Display"], ["rules", "Rules"]], tw = Math.min(100, (w - 120) / 5);
-  tabs.forEach(([id, name], i) => u.button({ id: "tab-" + id, x: m + 10 + tw / 2 + i * (tw + 6), y: m + 28, w: tw, h: 40, label: name, style: panelObj.tab === id ? "gold" : "dark", size: 13.5, fn: () => { panelObj.tab = id; app.invalidate(); } }));
-  u.button({ id: "pclose", x: m + w - 44, y: m + 28, w: 72, h: 40, label: "Close", style: "ghost", size: 13.5, fn: () => panelObj.close() });
+  // upright, Close shrinks to an × so the five tabs keep readable labels
+  const narrow = w < 420, closeW = narrow ? 40 : 72, gap = narrow ? 4 : 6;
+  const tabs = [["table", "Table"], ["players", "Players"], ["avatar", "Avatar"], ["display", "Display"], ["rules", "Rules"]], tw = Math.min(100, (w - 20 - closeW - 8 - gap * 4) / 5);
+  tabs.forEach(([id, name], i) => u.button({ id: "tab-" + id, x: m + 10 + tw / 2 + i * (tw + gap), y: m + 28, w: tw, h: 40, label: name, style: panelObj.tab === id ? "gold" : "dark", size: narrow ? 12 : 13.5, fn: () => { panelObj.tab = id; app.invalidate(); } }));
+  u.button({ id: "pclose", x: m + w - 10 - closeW / 2, y: m + 28, w: closeW, h: 40, label: narrow ? undefined : "Close", icon: narrow ? "close" : undefined, iconSize: 16, style: "ghost", size: 13.5, fn: () => panelObj.close() });
   const x = m + 16, y = m + 62, cw = w - 32, ch = h - 70;
   if (panelObj.tab === "table") tableTab(u, sc, x, y, cw, ch, isHost);
   else if (panelObj.tab === "players") playersTab(u, sc, x, y, cw, ch, isHost);

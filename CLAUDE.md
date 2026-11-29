@@ -318,9 +318,8 @@ next.config.ts                experimental.globalNotFound + file tracing for /po
     bar. The settings panel, profile page and lobby have phone versions in `compact.js`
     (steppers instead of rows of pills). On touch phones the page header is hidden and
     the canvas has its own leave / fullscreen / sound / settings / invite buttons; the first
-    Create/Join tap requests fullscreen and a landscape lock (`app.goFull`); portrait shows a
-    "Turn your phone sideways" cover; `manifest.webmanifest` makes it installable
-    fullscreen. `core.js` has one addition for this: `app.uiScale` overrides the modal and
+    Create/Join tap requests fullscreen where the browser allows it (`app.goFull`, no orientation
+    lock); `manifest.webmanifest` makes it installable fullscreen. `core.js` has one addition for this: `app.uiScale` overrides the modal and
     toast size (blackjack never sets it). Test with Playwright `isMobile + hasTouch` at
     844×390, 667×375, 740×360 and 932×430, and check desktop still looks the same.
     **Short windows** (29 Nov 2026, from a friend's screenshot): iPhone Safari held sideways
@@ -329,10 +328,22 @@ next.config.ts                experimental.globalNotFound + file tracing for /po
     least 340 px tall and shrinks everything evenly below that (`ui()`, `layout()` and the
     modal scale all use it), and under 380 px your own cards sit beside your plate
     (`me.cx`) instead of rising into the board. Also check 728×262 and 667×250.
-  - **Upright phones** (29 Nov 2026): the lobby, profile (avatar maker stacks: face and buttons,
-    then parts, then options) and How to play have upright layouts. Opening a table (create,
-    join, practice, an invite link) runs blackjack's `landscapeFirst()` first; at a table,
-    turning the phone upright shows the `#turn` cover (`body.in-game`), not elsewhere.
+  - **Upright phones play upright** (29 Nov 2026; he sent a PokerNow screenshot and asked to
+    "turn away from landscape mode" with portrait for every page). There is no "turn your phone"
+    screen any more: `landscapeFirst()`, the `#turn` cover and the landscape lock are gone from
+    poker, and the manifest says `"orientation": "any"`. On a phone held upright (`isUpright` in
+    `ui.js`), `TableScene.layoutUpright()` draws a **tall table** (`drawFeltUpright`: a padded
+    rail round a felt in the Display colour): one seat at the top, two down each side, the board
+    and pot in the middle, you at the bottom with your cards above your plate, and
+    Fold / Call / Raise… at 52 px under your thumb. Rows are stacked top to bottom from the real
+    height, and on a short screen everything shrinks together (to 72% at most) instead of
+    overlapping. Side seats put their action tag under the outer half of the plate and the bet
+    under the inner half; at the end of a hand each seat's tag shows its hand. Raise opens a tall
+    sheet (presets, a full-width slider with −/+, then Cancel and the confirm). Upright versions
+    also exist for the top bar (`drawTopUpright`), the join-request card, and Settings
+    (`compact.js`: Close is an ×, the owner's buttons sit under their name, Players is one row per
+    player). The lobby, profile and How to play already had upright layouts. Sideways phones and
+    laptops are unchanged. Check at 390×664, 360×600 and 430×860, plus 844×390 and the desktop.
   - **Names are unique per table** (case and spacing ignored; bots' names are taken too).
     Joining, sitting or renaming with a taken name gets `{t:"nametaken"}`; the table scene
     asks for another name and retries, and cancelling leaves the table. The new name is
