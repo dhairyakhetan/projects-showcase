@@ -323,6 +323,12 @@ next.config.ts                experimental.globalNotFound + file tracing for /po
     fullscreen. `core.js` has one addition for this: `app.uiScale` overrides the modal and
     toast size (blackjack never sets it). Test with Playwright `isMobile + hasTouch` at
     844×390, 667×375, 740×360 and 932×430, and check desktop still looks the same.
+    **Short windows** (29 Nov 2026, from a friend's screenshot): iPhone Safari held sideways
+    can't go fullscreen, and with its address and tab bars showing it leaves the game ~728×262;
+    seats, board and cards piled up. `phoneBox()` in `ui.js` lays phones out for a window at
+    least 340 px tall and shrinks everything evenly below that (`ui()`, `layout()` and the
+    modal scale all use it), and under 380 px your own cards sit beside your plate
+    (`me.cx`) instead of rising into the board. Also check 728×262 and 667×250.
   - **Upright phones** (29 Nov 2026): the lobby, profile (avatar maker stacks: face and buttons,
     then parts, then options) and How to play have upright layouts. Opening a table (create,
     join, practice, an invite link) runs blackjack's `landscapeFirst()` first; at a table,

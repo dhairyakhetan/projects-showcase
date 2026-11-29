@@ -6,9 +6,21 @@ import { drawAvatar } from "./avatar.js";
 
 export const isPhone = (app) => app.canvas.clientHeight < 520 || app.canvas.clientWidth < 720;
 
+/**
+ * The phone layouts were drawn for a window at least MIN_H px tall. Safari on an iPhone held
+ * sideways, with its address and tab bars showing, leaves about 260 px, and the seats, board and
+ * cards piled on top of each other. On a shorter window everything is laid out for a taller one
+ * and shrinks evenly (g), so the table keeps its shape.
+ */
+const MIN_H = 340;
+export function phoneBox(app) {
+  const W = app.canvas.clientWidth || 1, H = app.canvas.clientHeight || 1, g = Math.min(1, H / MIN_H);
+  return { W: W / g, H: H / g, g };
+}
+
 /** Real-pixel layout over the visible window (phones). */
 export function ui(app) {
-  const [vx0, vy0, vx1] = app.view, W = app.canvas.clientWidth || 1, H = app.canvas.clientHeight || 1;
+  const [vx0, vy0, vx1] = app.view, { W, H } = phoneBox(app);
   return makeUi(app, vx0, vy0, (vx1 - vx0) / W, W, H);
 }
 

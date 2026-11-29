@@ -7,7 +7,7 @@ import { Store } from "./store.js";
 import { Net, identity, saveIdentity, newCode } from "./net.js";
 import { LobbyScene, ProfileScene, RulesScene } from "./lobby.js";
 import { TableScene } from "./table.js";
-import { isPhone } from "./ui.js";
+import { isPhone, phoneBox } from "./ui.js";
 import { landscapeFirst } from "/blackjack/js/landscape.js";
 
 const $ = (id) => document.getElementById(id);
@@ -99,7 +99,7 @@ const fit = () => {
   app.resize(Math.max(1, stage.clientWidth), Math.max(1, stage.clientHeight));
   // on a phone the table is drawn small, so modals and toasts are sized from real pixels instead (~16 px text)
   const q = (app.S * stage.clientWidth) / app.W;
-  app.uiScale = isPhone(app) ? 16 / (17 * q) : undefined;
+  app.uiScale = isPhone(app) ? (16 * phoneBox(app).g) / (17 * q) : undefined;
 };
 new ResizeObserver(fit).observe(stage);
 document.addEventListener("fullscreenchange", fit);

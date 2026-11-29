@@ -6,7 +6,7 @@ import { identity, saveIdentity } from "./net.js";
 import { shareLink } from "/blackjack/js/share.js";
 import { drawAvatar, parse, faceOf } from "./avatar.js";
 import { TablePanel } from "./panel.js";
-import { isPhone, ui, designUi } from "./ui.js";
+import { isPhone, ui, designUi, phoneBox } from "./ui.js";
 
 const PLATE_W = 206, PLATE_H = 62;   // a seat's plate in its own units; phones scale the whole seat down
 // plate centres by seat relative to you: bottom, lower-left, upper-left, top, upper-right, lower-right
@@ -238,21 +238,25 @@ export class TableScene {
   // ------------------------------------------------------------ layout
   /** Where everything goes. Desktop uses the fixed 1600x900 table; a phone lays the same table out in real pixels. */
   layout() {
-    const a = this.app, [vx0, vy0, vx1] = a.view, W = a.canvas.clientWidth || 1, H = a.canvas.clientHeight || 1, f = (vx1 - vx0) / W;
+    const a = this.app, [vx0, vy0, vx1] = a.view, { W, H } = phoneBox(a), f = (vx1 - vx0) / W;
     if (!isPhone(a)) return { phone: false, f, z: 1, ...DESKTOP };
     const P = (x, y) => [vx0 + x * f, vy0 + y * f], TOP = 44, BAR = 62, top = TOP, bot = H - BAR, rh = bot - top;
     const plateW = Math.min(158, W * 0.22), z = (plateW * f) / PLATE_W, local = plateW / PLATE_W;   // css px per local unit
     const sx = Math.max(plateW / 2 + 30, W * 0.13), tx = Math.max(plateW / 2 + 30, W * 0.2);
     const cx = W / 2, by = top + rh * 0.47, cardW = Math.min(42, W * 0.055), dx = cardW * 1.12;
-    const pos = [[cx, bot - 28], [sx, top + rh * 0.68], [tx, top + rh * 0.26], [cx, top + 50], [W - tx, top + rh * 0.26], [W - sx, top + rh * 0.68]].map(([x, y]) => P(x, y));
-    const bet = [[cx + 84, bot - 62], [sx + 78, top + rh * 0.62], [tx + 76, top + rh * 0.36], [cx + 100, top + 64], [W - tx - 76, top + rh * 0.36], [W - sx - 78, top + rh * 0.62]].map(([x, y]) => P(x, y));
+    // a short window (an iPhone in Safari, bars showing): your cards go beside your plate, not up into the board
+    const short = H < 380, meY = short ? bot - 46 : bot - 28;
+    const pos = [[cx, meY], [sx, top + rh * 0.68], [tx, top + rh * 0.26], [cx, top + 50], [W - tx, top + rh * 0.26], [W - sx, top + rh * 0.68]].map(([x, y]) => P(x, y));
+    const bet = [[cx + 84, short ? meY - 34 : bot - 62], [sx + 78, top + rh * 0.62], [tx + 76, top + rh * 0.36], [cx + 100, top + 64], [W - tx - 76, top + rh * 0.36], [W - sx - 78, top + rh * 0.62]].map(([x, y]) => P(x, y));
     const oppPx = Math.min(34, W * 0.045), mePx = Math.min(56, W * 0.075), card = 129 * local;
     return {
       phone: true, f, z, minPx: 11, W, H, TOP, BAR, plateW, center: P(cx, by), dealY: vy0 + by * f, pot: P(cx, by - 40), chipD: 22 * f, betDx: 38 * f,
       pos, bet, board: { y: vy0 + by * f, dx: dx * f, scale: (cardW * f) / 129 },
-      opp: { dx: (oppPx * 0.34) / local, dy: (24 + oppPx * 0.667 - 8) / local, sc: oppPx / card }, me: { dx: (mePx * 0.52) / local, dy: (24 + mePx * 0.667 - 7) / local, sc: mePx / card },
+      opp: { dx: (oppPx * 0.34) / local, dy: (24 + oppPx * 0.667 - 8) / local, sc: oppPx / card }, me: short
+        ? { dx: (mePx * 0.52) / local, dy: 2 / local, cx: -(plateW / 2 + 24 + mePx * 1.02) / local, sc: mePx / card }
+        : { dx: (mePx * 0.52) / local, dy: (24 + mePx * 0.667 - 7) / local, sc: mePx / card },
       result: P(cx, by - 40), resultPill: 13 * f, betPill: 11 * f, potPill: 12.5 * f, lineStep: 0,
-      you: [vx0 + (cx - mePx * 0.52 - mePx * 0.55) * f, vy0 + (bot - 28 - 50) * f, 12 * f],
+      you: short ? [vx0 + (cx - plateW / 2 - 30 - mePx * 2.04) * f, vy0 + meY * f, 12 * f] : [vx0 + (cx - mePx * 0.52 - mePx * 0.55) * f, vy0 + (bot - 28 - 50) * f, 12 * f],
     };
   }
 
@@ -536,7 +540,7 @@ export class TableScene {
     p.cards.forEach((c0, j) => {
       // cheats on: the owner's screen gets the others' cards apart from the shown ones; drawn face up but a little see-through
       const peeked = !c0 && !me && p.peek?.[j], c = c0 || peeked || null;
-      let px = j ? g.dx : -g.dx, py = -g.dy, flip = c ? 1 : 0;
+      let px = (g.cx || 0) + (j ? g.dx : -g.dx), py = -g.dy, flip = c ? 1 : 0;
       if (d) {
         const start = d.base + (j * d.n + d.k) * 110, u = (t - start) / 330;
         if (u < 0) return;
