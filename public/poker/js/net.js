@@ -19,7 +19,7 @@ export function identity() {
 export function saveIdentity(id) { try { localStorage.setItem("poker-id", JSON.stringify(id)); } catch { /* blocked */ } }
 
 // Consonant-vowel-consonant-vowel (MOKA, TIVE): easy to say over a call, still four letters for the server.
-const C = "BDFGKLMNPRSTVZ", V = "AEIOU", BAD = new Set(["PUTA", "PUTO", "SUKA", "NIGA", "FAGO", "KIKE"]);
+const C = "BDFGKLMNPRSTVZ", V = "AEIOU", BAD = new Set(["PUTA", "PUTO", "SUKA", "NIGA", "NIGE", "FAGO", "KIKE", "NAZI", "RAPE", "PEDO", "LODA", "LODU", "KUTA", "KUTI", "BEGO", "DAGO", "GOTI", "TATI", "MADA", "SEKS"]);
 export function newCode() {
   for (;;) {
     const b = crypto.getRandomValues(new Uint8Array(4));
@@ -52,6 +52,7 @@ export class Net {
       else if (m.t === "error") { this.on.error?.(m.msg, !!m.fatal); if (m.fatal) this.close(); }
       else if (m.t === "info") this.on.info?.(m.msg);
       else if (m.t === "nametaken") { if (this.on.nametaken) this.on.nametaken(m.name); else this.nameTaken = m.name; }
+      else if (m.t === "denied") { this.on.denied?.(m.by); this.close(); }
       else if (m.t === "closed") { this.on.closed?.(); this.close(); }
       else if (m.t === "kicked") { this.on.kicked?.(); this.close(); }
     };

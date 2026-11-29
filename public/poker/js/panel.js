@@ -2,14 +2,18 @@
 // sitting where, and your own avatar and display options. Drawn over the table.
 import { panel, button, roundRect } from "/blackjack/js/core.js";
 import { drawAvatar, parse, faceOf } from "./avatar.js";
-import { avatarTab, displayTab, segRow } from "./profile.js";
-import { isPhone, ui } from "./ui.js";
+import { displayTab, segRow } from "./profile.js";
+import { isPhone, ui, designUi } from "./ui.js";
+import { avatarPicker } from "./picker.js";
+import { rulesView } from "./rules.js";
 import { compactPanel } from "./compact.js";
 
-const TABS = [["table", "Table"], ["players", "Players"], ["avatar", "Avatar"], ["display", "Display"]];
+const TABS = [["table", "Table"], ["players", "Players"], ["avatar", "Avatar"], ["display", "Display"], ["rules", "How to play"]];
 const fmt = (n) => "$" + Math.round(n).toLocaleString("en-US");
-const BLINDS = [[5, "5 / 10"], [10, "10 / 20"], [25, "25 / 50"], [50, "50 / 100"], [100, "100 / 200"], [500, "500 / 1,000"]];
-const STACKS = [1000, 2000, 5000, 10000, 20000, 100000].map((v) => [v, v.toLocaleString("en-US")]);
+// the server stores the small blind; people see the minimum bet (the big blind)
+const MIN_BETS = [5, 10, 25, 50, 100, 500].map((sb) => [sb, fmt(sb * 2)]);
+const STACKS = [1000, 2000, 5000, 10000, 20000, 100000].map((v) => [v, fmt(v)]);
+const EDGES = [[0, "Off"], [0.6, "60%"], [0.8, "80%"], [0.9, "90%"], [1, "100%"]];
 
 export class TablePanel {
   constructor(sc, tab = "table") { this.sc = sc; this.tab = tab; }
@@ -31,7 +35,8 @@ export class TablePanel {
     const x = px + 40, y0 = py + 100, w = pw - 80;
     if (this.tab === "table") this.tableTab(ctx, x, y0, w, isHost);
     else if (this.tab === "players") this.playersTab(ctx, x, y0, w, isHost);
-    else if (this.tab === "avatar") avatarTab(a, ctx, x, y0, w, (v) => sc.net.send({ t: "avatar", v }));
+    else if (this.tab === "avatar") avatarPicker(designUi(a), x, y0 + 6, w, ph - 130, (v) => sc.net.send({ t: "avatar", v }));
+    else if (this.tab === "rules") rulesView(designUi(a), x, y0 + 4, w, ph - 124);
     else displayTab(a, ctx, x, y0, w, { rename: () => sc.rename() });
   }
 
@@ -41,20 +46,22 @@ export class TablePanel {
     const sc = this.sc, a = sc.app, s = sc.s, owner = s.seats[s.host], cfg = s.cfg;
     panel(ctx, x, y, w, 100, { r: 16, fill: "rgba(30,26,12,0.9)", border: "rgba(233,196,106,0.5)", bw: 1.2 });
     if (owner) drawAvatar(ctx, parse(faceOf(owner)), x + 56, y + 50, 70, "#e9c46a");
+    if (isHost) a.hit({ id: "secret", x: x + 56, y: y + 50, w: 74, h: 74, fn: () => sc.secretTap() });
     a.text("TABLE OWNER", x + 110, y + 28, { size: 12, weight: "bold", family: "num", color: "#c9a85a", align: "left", shadow: null });
     a.text(owner ? owner.name + (isHost ? "  (you)" : "") : "No owner", x + 110, y + 56, { size: 26, weight: "bold", family: "display", color: "#f6e3a8", align: "left", shadow: null });
     a.text(`Table ${s.code} · started this game`, x + 110, y + 82, { size: 13, color: "#bfb494", align: "left", shadow: null });
     button(a, { id: "p-invite", x: x + w - 270, y: y + 50, w: 190, h: 44, label: "Copy invite link", style: "dark", size: 15, fn: () => sc.invite() });
     if (isHost) button(a, { id: "p-close", x: x + w - 90, y: y + 50, w: 150, h: 44, label: "Close table", style: "red", size: 15, fn: () => sc.closeTable() });
     const row = 58, r0 = y + 150, send = (k) => (v) => sc.net.send({ t: "settings", [k]: v });
-    segRow(a, ctx, { id: "c-sb", label: "Blinds", sub: "Small / big blind", opts: BLINDS, val: cfg.sb, x, y: r0, w, set: send("sb"), enabled: isHost });
-    segRow(a, ctx, { id: "c-st", label: "Starting chips", sub: "For new players and rebuys", opts: STACKS, val: cfg.stack, x, y: r0 + row, w, set: send("stack"), enabled: isHost });
-    segRow(a, ctx, { id: "c-ts", label: "Turn timer", sub: "Then it checks or folds for them", opts: [15, 30, 60, 90].map((v) => [v, v + "s"]), val: cfg.turnSecs, x, y: r0 + row * 2, w, set: send("turnSecs"), enabled: isHost });
+    segRow(a, ctx, { id: "c-sb", label: "Minimum bet", sub: "Two players put in half of it, then all of it, to start each hand", opts: MIN_BETS, val: cfg.sb, x, y: r0, w, set: send("sb"), enabled: isHost });
+    segRow(a, ctx, { id: "c-st", label: "Starting cash", sub: "What new players get (you can change it when you let them in)", opts: STACKS, val: cfg.stack, x, y: r0 + row, w, set: send("stack"), enabled: isHost });
+    segRow(a, ctx, { id: "c-ts", label: "Time to decide", sub: "Then it checks or folds for them", opts: [15, 30, 60, 90].map((v) => [v, v + " sec"]), val: cfg.turnSecs, x, y: r0 + row * 2, w, set: send("turnSecs"), enabled: isHost });
     segRow(a, ctx, { id: "c-bs", label: "Bot speed", opts: [["fast", "Fast"], ["normal", "Normal"], ["slow", "Slow"]], val: cfg.botSpeed, x, y: r0 + row * 3, w, set: send("botSpeed"), enabled: isHost });
-    segRow(a, ctx, { id: "c-by", label: "Bot style", sub: "How loose and bluffy they play", opts: [["careful", "Careful"], ["balanced", "Balanced"], ["wild", "Wild"]], val: cfg.botStyle, x, y: r0 + row * 4, w, set: send("botStyle"), enabled: isHost });
-    segRow(a, ctx, { id: "c-rb", label: "Rebuys", sub: "Let broke players buy back in", opts: [[true, "Allowed"], [false, "Off"]], val: cfg.rebuys, x, y: r0 + row * 5, w, set: send("rebuys"), enabled: isHost });
-    segRow(a, ctx, { id: "c-oe", label: "Owner's luck", sub: "Owner wins about 80% of hands. Shown to everyone", opts: [[false, "Off"], [true, "On · 80%"]], val: !!cfg.ownerEdge, x, y: r0 + row * 6, w, set: send("ownerEdge"), enabled: isHost });
-    a.text(isHost ? "Changes apply from the next hand." : `Only ${owner?.name || "the owner"} can change these.`, x, r0 + row * 6 + 54, { size: 13.5, color: "#a99f88", align: "left", shadow: null });
+    segRow(a, ctx, { id: "c-by", label: "Bot style", sub: "How often they bet big and bluff", opts: [["careful", "Careful"], ["balanced", "Balanced"], ["wild", "Wild"]], val: cfg.botStyle, x, y: r0 + row * 4, w, set: send("botStyle"), enabled: isHost });
+    segRow(a, ctx, { id: "c-rb", label: "Buy back in", sub: "Players who run out can get the starting cash again", opts: [[true, "Yes"], [false, "No"]], val: cfg.rebuys, x, y: r0 + row * 5, w, set: send("rebuys"), enabled: isHost });
+    // the owner's hidden edge: only appears after tapping their own picture five times, and only the owner's screen ever has the value
+    if (isHost && sc.secretOpen) segRow(a, ctx, { id: "c-oe", label: "House edge", sub: "Only you can see this. You win about this share of the hands you play", opts: EDGES, val: Number(cfg.ownerEdge === true ? 0.8 : cfg.ownerEdge) || 0, x, y: r0 + row * 6, w, set: send("ownerEdge") });
+    else a.text(isHost ? "Changes apply from the next hand." : `Only ${owner?.name || "the owner"} can change these.`, x, r0 + row * 6, { size: 13.5, color: "#a99f88", align: "left", shadow: null });
   }
 
   playersTab(ctx, x, y, w, isHost) {
@@ -67,10 +74,11 @@ export class TablePanel {
       a.text(p.name, x + 82, ry - 9, { size: 18, weight: "bold", color: i === s.you ? "#f6e3a8" : "#f4ecd8", align: "left", shadow: null });
       const tag = [i === s.host ? "OWNER" : "", p.bot ? "BOT" : "", i === s.you ? "YOU" : "", !p.connected ? "OFFLINE" : "", p.out ? "SITTING OUT" : ""].filter(Boolean).join(" · ");
       a.text(tag || "PLAYER", x + 82, ry + 14, { size: 11.5, weight: "bold", family: "num", color: "#c9a85a", align: "left", shadow: null });
-      a.text(fmt(p.chips), x + w - 360, ry, { size: 20, weight: "bold", family: "num", color: "#f6e3a8", align: "right", shadow: null });
+      if (isHost) button(a, { id: "cash" + i, x: x + w - 400, y: ry, w: 150, h: 38, label: fmt(p.chips), icon: "chip", style: "ghost", size: 15, iconSize: 16, fn: () => sc.editChips(i) });
+      else a.text(fmt(p.chips), x + w - 330, ry, { size: 20, weight: "bold", family: "num", color: "#f6e3a8", align: "right", shadow: null });
       if (isHost && i !== s.you) {
-        if (!p.bot) button(a, { id: "own" + i, x: x + w - 205, y: ry, w: 140, h: 38, label: "Make owner", style: "dark", size: 13.5, fn: () => sc.makeOwner(i, p.name) });
-        button(a, { id: "rm" + i, x: x + w - 70, y: ry, w: 110, h: 38, label: "Remove", style: "red", size: 13.5, fn: () => sc.net.send({ t: "kick", seat: i }) });
+        if (!p.bot) button(a, { id: "own" + i, x: x + w - 230, y: ry, w: 140, h: 38, label: "Make owner", style: "dark", size: 13.5, fn: () => sc.makeOwner(i, p.name) });
+        button(a, { id: "rm" + i, x: x + w - 70, y: ry, w: 120, h: 38, label: "Remove", style: "red", size: 13.5, fn: () => sc.net.send({ t: "kick", seat: i }) });
       }
     });
     const free = s.seats.filter((p) => !p).length;

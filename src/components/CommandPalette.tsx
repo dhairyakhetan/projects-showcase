@@ -7,7 +7,7 @@ import ArrowUpRight from "@/components/ArrowUpRight";
 import { toggleTheme } from "@/components/ThemeToggle";
 import { contact, panels } from "@/lib/content";
 import { featuredProjects, openProject } from "@/lib/featured";
-import { replayIntro } from "@/lib/intro";
+import { introSkipped, replayIntro, setIntroSkipped } from "@/lib/intro";
 import { SOUND_EVENT, soundEnabled, toggleSound } from "@/lib/sound";
 
 const OPEN_EVENT = "palette:open";
@@ -135,6 +135,13 @@ export default function CommandPalette() {
         run: replayIntro,
       },
       {
+        id: "action-intro-skip",
+        label: introSkipped() ? "Show the intro when the site opens" : "Always skip the intro",
+        hint: "the loading dock",
+        group: "Actions",
+        run: () => setIntroSkipped(!introSkipped()),
+      },
+      {
         id: "action-theme",
         label: "Toggle theme",
         hint: "dark ⇄ light",
@@ -149,7 +156,7 @@ export default function CommandPalette() {
         run: () => void navigator.clipboard?.writeText(contact.email).catch(() => {}),
       },
     ];
-  }, [router, sound]);
+  }, [router, sound, open]);
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();

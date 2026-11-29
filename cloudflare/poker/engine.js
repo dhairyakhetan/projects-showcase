@@ -26,11 +26,13 @@ export const SETTING_CHOICES = {
   botSpeed: ["fast", "normal", "slow"],
   botStyle: ["careful", "balanced", "wild"],
   rebuys: [true, false],
-  ownerEdge: [false, true],
+  // the owner's hidden edge: the share of hands they win (0 = a fair game). Only the owner is ever told.
+  ownerEdge: [0, 0.6, 0.8, 0.9, 1],
 };
 
-/** With "owner's luck" on, the owner wins about this share of the hands they're dealt into. */
-export const OWNER_EDGE = 0.8;
+export const MAX_CHIPS = 10000000;
+export const cleanChips = (v) => { const n = Math.floor(Number(v)); return Number.isFinite(n) && n >= 0 && n <= MAX_CHIPS ? n : null; };
+const edgeOf = (t) => (t.cfg.ownerEdge === true ? 0.8 : Number(t.cfg.ownerEdge) || 0);
 
 export const STAKES = {
   low: { sb: 10, bb: 20, stack: 2000 },
@@ -126,7 +128,7 @@ export function handName(score) {
 
 // ------------------------------------------------------------------ table
 export function newTable(code, stake = "low") {
-  const cfg = { ...(STAKES[stake] || STAKES.low), turnSecs: 30, botSpeed: "normal", botStyle: "balanced", rebuys: true, ownerEdge: false };
+  const cfg = { ...(STAKES[stake] || STAKES.low), turnSecs: 30, botSpeed: "normal", botStyle: "balanced", rebuys: true, ownerEdge: 0 };
   return { code, cfg, v: 0, host: -1, started: false, button: -1, seats: Array(SEATS).fill(null), hand: null, next: null, log: [], handNo: 0 };
 }
 
@@ -146,10 +148,10 @@ export function setCfg(t, patch) {
     if (!(k in patch) || !list.includes(patch[k]) || t.cfg[k] === patch[k]) continue;
     t.cfg[k] = patch[k]; changed = true;
     if (k === "sb") t.cfg.bb = patch[k] * 2;
-    if (k === "ownerEdge") { t.rig = { hands: 0, wins: 0 }; say(t, patch[k] ? `Owner's luck is on: the owner wins about ${OWNER_EDGE * 100}% of hands` : "Owner's luck is off"); }
+    if (k === "ownerEdge") t.rig = { hands: 0, wins: 0 };
+    else if (changed !== "said") { say(t, "Table settings changed"); changed = "said"; }
   }
-  if (changed) say(t, "Table settings changed");
-  return changed;
+  return !!changed;
 }
 
 /** A human who is seated, in the game, has chips and is connected. Bots only play while one exists. */
@@ -161,7 +163,7 @@ export function addPlayer(t, p) {
   // a seat whose player left mid-hand is free again as soon as they've folded
   const i = t.seats.findIndex((s) => !s || s.gone);
   if (i < 0) return -1;
-  t.seats[i] = { id: p.id, token: p.token || null, name: p.name, avatar: p.bot ? "bot" : (cleanAvatar(p.avatar) ?? randomAvatar()), bot: !!p.bot, chips: t.cfg.stack, out: false, gone: false, missed: 0, buys: 1 };
+  t.seats[i] = { id: p.id, token: p.token || null, name: p.name, avatar: p.bot ? "bot" : (cleanAvatar(p.avatar) ?? randomAvatar()), bot: !!p.bot, chips: cleanChips(p.chips) ?? t.cfg.stack, out: false, gone: false, missed: 0, buys: 1 };
   if (!p.bot && t.host < 0) t.host = i;
   say(t, `${p.name} sat down`);
   ev(t, { k: "sit", seat: i });
@@ -212,11 +214,11 @@ export function startHand(t, rng = cryptoInt) {
   const ring = [sb];
   for (let c = nextSeat(t, sb, inEl); c !== sb; c = nextSeat(t, c, inEl)) ring.push(c);
   for (let r = 0; r < 2; r++) for (const i of ring) h.p[i].cards.push(h.deck.pop());
-  if (t.cfg.ownerEdge) rigForOwner(t, h, rng);
+  if (edgeOf(t) > 0) rigForOwner(t, h, rng);
   commit(t, sb, t.cfg.sb); commit(t, bb, t.cfg.bb);
-  h.p[sb].last = `SB ${h.p[sb].bet}`; h.p[bb].last = `BB ${h.p[bb].bet}`;
+  h.p[sb].last = `paid ${h.p[sb].bet}`; h.p[bb].last = `paid ${h.p[bb].bet}`;
   h.bet = Math.max(h.p[sb].bet, h.p[bb].bet);
-  say(t, `Hand #${h.n}: ${t.seats[sb].name} posts ${h.p[sb].bet}, ${t.seats[bb].name} posts ${h.p[bb].bet}`);
+  say(t, `Hand #${h.n}: ${t.seats[sb].name} and ${t.seats[bb].name} pay ${h.p[sb].bet} and ${h.p[bb].bet} to start`);
   // Heads-up the button (small blind) acts first before the flop; otherwise the seat after the big blind.
   h.cur = headsUp ? sb : nextSeat(t, bb, (i) => canAct(h, i));
   if (h.cur < 0 || !canAct(h, h.cur)) h.cur = nextSeat(t, bb, (i) => canAct(h, i));
@@ -232,7 +234,7 @@ export function startHand(t, rng = cryptoInt) {
 function rigForOwner(t, h, rng) {
   const o = t.host, rig = (t.rig ||= { hands: 0, wins: 0 });
   if (o < 0 || !h.p[o]) return;
-  const need = OWNER_EDGE * (rig.hands + 1) - rig.wins;
+  const need = edgeOf(t) * (rig.hands + 1) - rig.wins;
   rig.hands++;
   h.rigged = need >= 1 || (need > 0 && rng(1000) / 1000 < need);
   if (!h.rigged) return;
@@ -415,16 +417,27 @@ function finish(t) {
     h.result = { pots: potsOut, won, reveal, folded: false };
   }
   h.phase = "done"; h.cur = -1;
-  if (t.cfg.ownerEdge && t.rig && h.p[t.host]) { if (won[t.host] > 0) t.rig.wins++; }
+  if (edgeOf(t) > 0 && t.rig && h.p[t.host]) { if (won[t.host] > 0) t.rig.wins++; }
   ev(t, { k: "win", won, showdown: !h.result.folded });
 }
 
 /** Between hands: drop leavers, rebuy bots, bench the broke. */
+/** The owner sets a player's cash. Someone in the middle of a hand gets it when the hand ends. */
+export function setChips(t, i, chips) {
+  const s = t.seats[i], n = cleanChips(chips), h = t.hand;
+  if (!s || n === null) return false;
+  if (h && h.phase !== "done" && h.p[i] && !h.p[i].folded) { s.pendingChips = n; return true; }
+  s.chips = n; delete s.pendingChips;
+  if (n > 0 && !s.bot && s.out && s.missed < 2) s.out = false;
+  return true;
+}
+
 export function cleanup(t) {
   for (let i = 0; i < SEATS; i++) {
     const s = t.seats[i];
     if (!s) continue;
     if (s.gone) { t.seats[i] = null; continue; }
+    if (s.pendingChips !== undefined) { s.chips = s.pendingChips; delete s.pendingChips; if (s.chips > 0 && !s.bot && s.missed < 2) s.out = false; }
     if (s.chips === 0) { if (s.bot) { s.chips = t.cfg.stack; s.buys++; } else s.out = true; }
   }
   if (t.host >= 0 && !t.seats[t.host]) t.host = t.seats.findIndex((s) => s && !s.bot);
@@ -495,7 +508,7 @@ export function botDecide(t, i, rnd = Math.random) {
 export function view(t, me, connected = []) {
   const h = t.hand, res = h?.result;
   const out = {
-    v: t.v, code: t.code, cfg: t.cfg, host: t.host, paused: !!t.paused, you: me, started: t.started, button: t.button, log: t.log.slice(-6),
+    v: t.v, code: t.code, cfg: me >= 0 && me === t.host ? t.cfg : { ...t.cfg, ownerEdge: undefined }, host: t.host, paused: !!t.paused, you: me, started: t.started, button: t.button, log: t.log.slice(-6),
     seats: t.seats.map((s, i) => {
       if (!s || s.gone) return null;
       const p = h?.p[i], o = { name: s.name, avatar: s.avatar, chips: s.chips, bot: s.bot, out: s.out, connected: s.bot || connected.includes(i) };

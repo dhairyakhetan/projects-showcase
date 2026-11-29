@@ -83,7 +83,7 @@ src/components/               Chrome, panels/, LoadingDock, LiquidTransition, Fe
 src/og-fonts/                 TTFs for the OG images
 cloudflare/worker.js          committed copy of the deployed worker (+ tests)
 public/                       me.webp, favicons, card images
-next.config.ts                only to switch on experimental.globalNotFound
+next.config.ts                experimental.globalNotFound + file tracing for /poker's runtime reads
 ```
 
 ### Routing decisions
@@ -207,16 +207,30 @@ next.config.ts                only to switch on experimental.globalNotFound
     owner can hand the table over, remove players, or close it. Display (felt, card
     back, four-colour deck, sound, volume, animation speed) is per person; the lobby's
     "Playing as …" button opens the same Avatar/Display pages (`ProfileScene`).
-  - **Owner's luck** (Table tab, owner only, off by default; `ownerEdge`, `rigForOwner` in
-    `engine.js`): the owner wins about 80% of the hands they play. The deck is shuffled
-    first so the board is already known; if the owner would lose, they swap hole cards
-    with whoever would win. A running tally since it was switched on (reset on toggle or a
-    change of owner) decides how often to do it, like blackjack's win-rate setting, and
-    `npm run test:poker` measures it (80.0% over 3,000 hands for an owner who plays every
-    hand; an owner who folds can't win, so it's lower). **It is never hidden**: a badge
-    "OWNER'S LUCK · ~80%" shows at the top of every player's screen and the table log
-    announces it. Don't make it secret — it would be cheating the other players.
-  - **Avatars** (`avatar.js`): a face is one **ID number**, an index into every
+  - **House edge — secret, by his choice** (`ownerEdge` 0 / 0.6 / 0.8 / 0.9 / 1, `rigForOwner`
+    in `engine.js`). He asked for it to be hidden ("it's my game, I want to rig it"), so:
+    nothing shows at the table, nothing goes in the log, and `view()` strips `ownerEdge`
+    from every screen but the owner's. The row only appears in Settings → Table after the
+    **owner taps their own picture five times** (again to hide it). How it works: the deck
+    is shuffled first so the board is known; if the owner would lose, they swap hole cards
+    with whoever would win, on a running tally since it was set (reset on change or new
+    owner). `npm run test:poker` measures 80.0% over 3,000 hands for an owner who plays every
+    hand (folding still loses). Keep it secret; don't add a badge back.
+  - **Joining asks the owner.** Only whoever creates a table sits straight down. Anyone else
+    (by link, code or "Sit here") becomes a request (`t.requests`, `worker.js request()`):
+    they see "Asking <owner> to let you in…" with the owner's face, and the owner gets a
+    card with their name, face and a **starting cash** stepper (or type any amount), then
+    "Let in" / "Not now". A request disappears if its tab closes; with no owner left,
+    waiting players are let in. The owner can also **set anyone's cash** from Settings →
+    Players (`{t:"chips"}`, `setChips`; someone mid-hand gets it when the hand ends).
+  - **Plain words**: nobody understood "50/100", so the UI says **min bet $100** (the big
+    blind; the server still stores `sb`), "Starting cash", "Time to decide", "Buy back in",
+    and the blind tags read "PAID $10". **How to play** (`rules.js`) — the basics in six
+    lines and the ten hands drawn as real cards — is in the lobby, the ⓘ button and a
+    Settings tab.
+  - **Avatars** (`avatar.js`, picker in `picker.js`): pick a part (Hair, Skin, Eyes…) and
+    every option for it is drawn as a little face to tap; big preview, "Surprise me", and
+    "Use a face ID". A face is one **ID number**, an index into every
     combination of nine parts (head, skin, hair, hair colour, eyes, mouth, body, shirt,
     background) — 13,271,040 faces, drawn on the canvas, nothing stored as an image.
     The Avatar tab shows "Face #…" and lets you type an ID in (friends can share
@@ -248,6 +262,12 @@ next.config.ts                only to switch on experimental.globalNotFound
     `http://localhost:3000/poker` (add `?ws=ws://localhost:PORT` for another port);
     drive two Playwright pages and call `PK.hits.find(h => h.id === "call").fn()`.
     `window.PK` is the app, `PK.scene.s` the latest server state.
+  - **Link previews**: `/poker` runs per request (not static) so an invite link
+    `/poker?table=MOKA` gets its own title and image — `/poker/invite.png?table=MOKA`, the
+    code big beside `table.jpg`. `next.config.ts` traces `page.html`, `table.jpg` and the OG
+    fonts into those functions (`outputFileTracingIncludes`). Plain `/poker` keeps
+    `og.png`. Table codes skip a blocklist of rude words (`BAD` in `net.js`; "NAZI" came up
+    in testing).
 - `/Japan2026` (a trip planner) was taken down on 22 Oct 2026 at his request; it
   now 404s. `public/japan-sw.js` is a kill switch for its old offline worker:
   it deletes the saved copy on devices and unregisters. Delete it after a few
@@ -397,6 +417,10 @@ giant **let's go** button (`volume={2}` — he asked for more liquid there). Pre
 the button sinks into the screen, everything warps outward, and the site opens
 through a hole where the button went (`--hole` is a registered `@property`).
 
+- **Skippable**: the top bar has **skip** (leave now) and **always skip**
+  (`localStorage["intro-skip"]`, checked by the pre-paint script so it never shows);
+  ⌘K has "Always skip the intro" / "Show the intro when the site opens", and "Replay the
+  intro" still works either way.
 - **Once per visit**: the first load in a tab (`sessionStorage["intro-seen"]`),
   and again on a **hard refresh** — `middleware.ts` sees `Cache-Control: no-cache`
   on a document request (Next's RSC/prefetch fetches excluded) and sets a

@@ -260,7 +260,7 @@ for (const [label, on] of [["off", false], ["on", true]]) {
     const t = E.newTable("RIG");
     for (let i = 0; i < players; i++) E.addPlayer(t, { id: "b" + i, name: "P" + i, bot: true });
     t.host = 0; t.started = true;
-    if (on) E.setCfg(t, { ownerEdge: true });
+    if (on) E.setCfg(t, { ownerEdge: 0.8 });
     let dealt = 0, won = 0;
     for (let g = 0; g < 3000; g++) {
       E.cleanup(t);
@@ -278,9 +278,27 @@ for (const [label, on] of [["off", false], ["on", true]]) {
   }
 }
 {
-  const t = table(["A", "B", "C"]); t.host = 0; E.setCfg(t, { ownerEdge: true });
-  eq(t.cfg.ownerEdge, true); eq(t.log.some((l) => l.includes("Owner's luck is on")), true, "turning it on is announced in the table log");
-  const v = E.view(t, 1); eq(v.cfg.ownerEdge, true, "every player is told it's on");
+  const t = table(["A", "B", "C"]); t.host = 0;
+  eq(E.setCfg(t, { ownerEdge: 0.8 }), true);
+  eq(t.log.some((l) => /luck|edge|rig/i.test(l)), false, "switching the edge on is never announced");
+  eq(E.view(t, 1).cfg.ownerEdge, undefined, "other players can't see it");
+  eq(E.view(t, -1).cfg.ownerEdge, undefined, "nor can someone watching");
+  eq(E.view(t, 0).cfg.ownerEdge, 0.8, "the owner can");
+  eq(E.setCfg(t, { ownerEdge: 0.5 }), false, "only the offered levels");
+}
+{
+  // the owner sets cash: at once between hands, after the hand for someone still in it
+  const t = table(["A", "B", "C"]);
+  eq(E.setChips(t, 1, 5000), true); eq(t.seats[1].chips, 5000);
+  eq(E.setChips(t, 1, -5), false); eq(E.setChips(t, 1, "lots"), false); eq(E.setChips(t, 9, 100), false);
+  E.startHand(t, seeded(40));
+  const before = total(t);
+  eq(E.setChips(t, 2, 123), true);
+  eq(total(t), before, "nothing changes mid-hand");
+  while (t.hand.phase !== "done") E.act(t, t.hand.cur, "fold");
+  E.cleanup(t);
+  eq(t.seats[2].chips, 123, "applied once the hand is over");
+  const u = table(["A"]); eq(E.addPlayer(u, { id: "x", name: "X", chips: 777 }), 1); eq(u.seats[1].chips, 777, "a chosen starting cash");
 }
 
 console.log(`${n} poker engine assertions passed`);

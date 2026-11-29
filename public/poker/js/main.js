@@ -5,7 +5,7 @@ import { Sound } from "/blackjack/js/sound.js";
 import { Assets } from "/blackjack/js/assets.js";
 import { Store } from "./store.js";
 import { Net, identity, saveIdentity, newCode } from "./net.js";
-import { LobbyScene, ProfileScene } from "./lobby.js";
+import { LobbyScene, ProfileScene, RulesScene } from "./lobby.js";
 import { TableScene } from "./table.js";
 import { isPhone } from "./ui.js";
 
@@ -22,7 +22,7 @@ for (const f of assets.order) if (f[0].startsWith("felt_")) f[1] = `/poker/img/$
 const app = new App(canvas, store, sound, assets);
 window.PK = app;
 
-const SCENES = { lobby: LobbyScene, profile: ProfileScene, table: TableScene };
+const SCENES = { lobby: LobbyScene, profile: ProfileScene, rules: RulesScene, table: TableScene };
 app.goto = (name, opts = {}) => app.setScene(SCENES[name], opts);
 // a felt colour you haven't used yet is fetched the first time you pick it
 app.ensureFelt = async (k) => {

@@ -6,8 +6,16 @@ import { drawAvatar } from "./avatar.js";
 
 export const isPhone = (app) => app.canvas.clientHeight < 520 || app.canvas.clientWidth < 720;
 
+/** Real-pixel layout over the visible window (phones). */
 export function ui(app) {
-  const [vx0, vy0, vx1] = app.view, W = app.canvas.clientWidth || 1, H = app.canvas.clientHeight || 1, f = (vx1 - vx0) / W;
+  const [vx0, vy0, vx1] = app.view, W = app.canvas.clientWidth || 1, H = app.canvas.clientHeight || 1;
+  return makeUi(app, vx0, vy0, (vx1 - vx0) / W, W, H);
+}
+
+/** The same helpers in the 1600x900 design space, so one drawing routine serves desktop and phone. */
+export function designUi(app) { return makeUi(app, 0, 0, 1, 1600, 900); }
+
+function makeUi(app, vx0, vy0, f, W, H) {
   const X = (x) => vx0 + x * f, Y = (y) => vy0 + y * f;
   const u = {
     app, f, W, H, X, Y, ctx: app.ctx,

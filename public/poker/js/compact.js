@@ -1,6 +1,8 @@
 // The phone versions of the settings panel, profile page and their controls.
-import { parse, faceOf, toId, random, LIMITS, PART_NAMES, COMBINATIONS } from "./avatar.js";
+import { parse, faceOf } from "./avatar.js";
 import { identity, saveIdentity } from "./net.js";
+import { avatarPicker } from "./picker.js";
+import { rulesView } from "./rules.js";
 
 const FELTS = { green: "#1e804a", blue: "#1e609e", red: "#96202c", purple: "#60348c", black: "#3e4248" };
 const BACKS = { red: "#a81a22", blue: "#2048a0", black: "#2c2c34", green: "#166e40", purple: "#683096" };
@@ -56,31 +58,6 @@ export function slider(u, { id, name, val, set, x, y, w }) {
   u.hit({ id, x: sx0 + sw / 2, y: sy, w: sw + 40, h: 46, press: at, drag: at, fn: () => {} });
 }
 
-// ------------------------------------------------------------------ tabs
-export function avatarTab(u, x, y, w, h, onChange) {
-  const app = u.app, id = identity(), av = parse(id.avatar);
-  const setId = (n) => { id.avatar = n; saveIdentity(id); onChange?.(n); app.invalidate(); };
-  const lw = 168, cx = x + lw / 2;
-  const size = Math.min(104, h - 150);
-  u.avatar(av, cx, y + size / 2 + 4, size, "rgba(233,196,106,0.9)");
-  const by = y + size + 22;
-  u.text(`Face #${id.avatar.toLocaleString("en-US")}`, cx, by, { size: 14, weight: "bold", family: "num", color: "#f6e3a8", shadow: null });
-  u.button({ id: "av-shuffle", x: cx, y: by + 30, w: 150, h: 40, label: "Surprise me", icon: "undo", style: "gold", size: 14, iconSize: 16, fn: () => { app.sound.play("pop", 0.6); setId(random()); } });
-  u.button({ id: "av-id", x: cx, y: by + 76, w: 150, h: 38, label: "Enter an ID", style: "ghost", size: 13, fn: async () => {
-    const v = await app.ask({ label: `Type a face ID, 0 to ${(COMBINATIONS - 1).toLocaleString("en-US")}. Friends can share theirs.`, value: String(id.avatar), max: 10 });
-    if (v === null) return;
-    const n = Number(String(v).replace(/[,\s#]/g, ""));
-    if (Number.isInteger(n) && n >= 0 && n < COMBINATIONS) setId(n); else app.toast("That ID doesn't match a face", "bad");
-  } });
-  const gx = x + lw + 16, gw = w - lw - 16, cw = gw / 3, rh = Math.min(72, (h - 4) / 3);
-  PART_NAMES.forEach((name, i) => {
-    const col = i % 3, row = Math.floor(i / 3);
-    stepper(u, { id: `av${i}`, name, text: `${av[i] + 1} / ${LIMITS[i]}`, x: gx + col * cw, y: y + 6 + row * rh, w: cw - 10,
-      prev: () => { const a = [...av]; a[i] = (a[i] + LIMITS[i] - 1) % LIMITS[i]; setId(toId(a)); app.sound.play("click", 0.5); },
-      next: () => { const a = [...av]; a[i] = (a[i] + 1) % LIMITS[i]; setId(toId(a)); app.sound.play("click", 0.5); } });
-  });
-}
-
 export function displayTab(u, x, y, w, h, host) {
   const app = u.app, st = app.store, s = st.settings, id = identity(), cw = (w - 20) / 2, rh = 66;
   const c1 = x, c2 = x + cw + 20;
@@ -95,26 +72,30 @@ export function displayTab(u, x, y, w, h, host) {
   void h;
 }
 
-const SB = [5, 10, 25, 50, 100, 500], STACKS = [1000, 2000, 5000, 10000, 20000, 100000], TIMERS = [15, 30, 60, 90];
+const SB = [5, 10, 25, 50, 100, 500], STACKS = [1000, 2000, 5000, 10000, 20000, 100000], TIMERS = [15, 30, 60, 90], EDGES = [0, 0.6, 0.8, 0.9, 1];
 const cycle = (list, v, d) => list[(list.indexOf(v) + d + list.length) % list.length];
 
 export function tableTab(u, sc, x, y, w, h, isHost) {
   const s = sc.s, cfg = s.cfg, owner = s.seats[s.host], send = (k, list, d) => () => sc.net.send({ t: "settings", [k]: cycle(list, cfg[k], d) });
   u.panel(x, y, w, 54, { r: 12, fill: "rgba(30,26,12,0.9)", border: "rgba(233,196,106,0.5)", bw: 1.2 });
   if (owner) u.avatar(parse(faceOf(owner)), x + 32, y + 27, 40, "#e9c46a");
+  if (isHost) u.hit({ id: "secret", x: x + 32, y: y + 27, w: 48, h: 48, fn: () => sc.secretTap() });
   u.text("TABLE OWNER", x + 62, y + 15, { size: 10.5, weight: "bold", family: "num", color: GOLD, align: "left", shadow: null });
   u.text((owner ? owner.name : "No owner") + (isHost ? " (you)" : ""), x + 62, y + 35, { size: 17, weight: "bold", family: "display", color: "#f6e3a8", align: "left", shadow: null, maxW: w - 380 });
   u.button({ id: "p-invite", x: x + w - (isHost ? 258 : 80), y: y + 27, w: isHost ? 120 : 140, h: 38, label: isHost ? "Copy link" : "Copy invite link", style: "dark", size: 13, fn: () => sc.invite() });
   if (isHost) u.button({ id: "p-close", x: x + w - 66, y: y + 27, w: 112, h: 38, label: "Close table", style: "red", size: 13, fn: () => sc.closeTable() });
-  const cw = (w - 20) / 2, rh = Math.min(66, (h - 72) / 4), y0 = y + 66, c = [x, x + cw + 20];
+  const secret = isHost && sc.secretOpen, rows = secret ? 4 : 3;
+  const cw = (w - 20) / 2, rh = Math.min(66, (h - 72) / rows), y0 = y + 66, c = [x, x + cw + 20];
   const cell = (i) => ({ x: c[i % 2], y: y0 + Math.floor(i / 2) * rh, w: cw });
-  stepper(u, { id: "c-sb", name: "Blinds", text: `${cfg.sb} / ${cfg.bb}`, ...cell(0), enabled: isHost, prev: send("sb", SB, -1), next: send("sb", SB, 1) });
-  stepper(u, { id: "c-st", name: "Starting chips", text: cfg.stack.toLocaleString("en-US"), ...cell(1), enabled: isHost, prev: send("stack", STACKS, -1), next: send("stack", STACKS, 1) });
-  stepper(u, { id: "c-ts", name: "Turn timer", text: cfg.turnSecs + " seconds", ...cell(2), enabled: isHost, prev: send("turnSecs", TIMERS, -1), next: send("turnSecs", TIMERS, 1) });
+  const edge = Number(cfg.ownerEdge === true ? 0.8 : cfg.ownerEdge) || 0;
+  stepper(u, { id: "c-sb", name: "Minimum bet", text: fmt(cfg.bb), ...cell(0), enabled: isHost, prev: send("sb", SB, -1), next: send("sb", SB, 1) });
+  stepper(u, { id: "c-st", name: "Starting cash", text: fmt(cfg.stack), ...cell(1), enabled: isHost, prev: send("stack", STACKS, -1), next: send("stack", STACKS, 1) });
+  stepper(u, { id: "c-ts", name: "Time to decide", text: cfg.turnSecs + " seconds", ...cell(2), enabled: isHost, prev: send("turnSecs", TIMERS, -1), next: send("turnSecs", TIMERS, 1) });
   stepper(u, { id: "c-bs", name: "Bot speed", text: cfg.botSpeed, ...cell(3), enabled: isHost, prev: send("botSpeed", ["fast", "normal", "slow"], -1), next: send("botSpeed", ["fast", "normal", "slow"], 1) });
   stepper(u, { id: "c-by", name: "Bot style", text: cfg.botStyle, ...cell(4), enabled: isHost, prev: send("botStyle", ["careful", "balanced", "wild"], -1), next: send("botStyle", ["careful", "balanced", "wild"], 1) });
-  stepper(u, { id: "c-rb", name: "Rebuys", text: cfg.rebuys ? "Allowed" : "Off", ...cell(5), enabled: isHost, prev: send("rebuys", [true, false], 1), next: send("rebuys", [true, false], 1) });
-  stepper(u, { id: "c-oe", name: "Owner's luck", text: cfg.ownerEdge ? "On · wins ~80%" : "Off", ...cell(6), enabled: isHost, prev: send("ownerEdge", [false, true], 1), next: send("ownerEdge", [false, true], 1) });
+  stepper(u, { id: "c-rb", name: "Buy back in", text: cfg.rebuys ? "Yes" : "No", ...cell(5), enabled: isHost, prev: send("rebuys", [true, false], 1), next: send("rebuys", [true, false], 1) });
+  if (secret) stepper(u, { id: "c-oe", name: "House edge (only you see this)", text: edge ? `You win ~${Math.round(edge * 100)}%` : "Off", ...cell(6),
+    prev: () => sc.net.send({ t: "settings", ownerEdge: cycle(EDGES, edge, -1) }), next: () => sc.net.send({ t: "settings", ownerEdge: cycle(EDGES, edge, 1) }) });
   if (!isHost) u.text(`Only ${owner?.name || "the owner"} can change these.`, x, y + h - 4, { size: 12, color: "#a99f88", align: "left", shadow: null });
 }
 
@@ -125,9 +106,10 @@ export function playersTab(u, sc, x, y, w, h, isHost) {
     const cx = x + (n % 2) * (cw + 16), cy = y + Math.floor(n / 2) * rh + rh / 2;
     u.panel(cx, cy - rh / 2 + 2, cw, rh - 4, { r: 10, fill: "rgba(24,26,30,0.9)", border: i === s.host ? "rgba(233,196,106,0.6)" : "rgba(255,255,255,0.1)", bw: 1.1 });
     u.avatar(parse(faceOf(p)), cx + 26, cy, 38, i === s.host ? "#e9c46a" : null);
-    u.text(p.name, cx + 52, cy - 8, { size: 14, weight: "bold", color: i === s.you ? "#f6e3a8" : "#f4ecd8", align: "left", shadow: null, maxW: cw - (isHost && i !== s.you ? 200 : 80) });
+    u.text(p.name, cx + 52, cy - 8, { size: 14, weight: "bold", color: i === s.you ? "#f6e3a8" : "#f4ecd8", align: "left", shadow: null, maxW: cw - (isHost ? (i !== s.you ? 300 : 170) : 80) });
     const tag = [i === s.host ? "OWNER" : "", p.bot ? "BOT" : "", i === s.you ? "YOU" : "", !p.connected ? "OFFLINE" : "", p.out ? "OUT" : ""].filter(Boolean).join(" · ");
-    u.text(`${fmt(p.chips)}${tag ? "  ·  " + tag : ""}`, cx + 52, cy + 10, { size: 11, weight: "bold", family: "num", color: GOLD, align: "left", shadow: null, maxW: cw - 70 });
+    if (isHost) u.button({ id: "cash" + i, x: cx + cw - (i !== s.you ? 196 : 56), y: cy, w: 96, h: 36, label: fmt(p.chips), style: "ghost", size: 12, fn: () => sc.editChips(i) });
+    u.text(isHost ? tag : `${fmt(p.chips)}${tag ? "  ·  " + tag : ""}`, cx + 52, cy + 10, { size: 11, weight: "bold", family: "num", color: GOLD, align: "left", shadow: null, maxW: isHost ? cw - 300 : cw - 70 });
     if (isHost && i !== s.you) {
       if (!p.bot) u.button({ id: "own" + i, x: cx + cw - 112, y: cy, w: 78, h: 36, label: "Owner", style: "dark", size: 12, fn: () => sc.makeOwner(i, p.name) });
       u.button({ id: "rm" + i, x: cx + cw - 34, y: cy, w: 56, h: 36, label: "Kick", style: "red", size: 12, fn: () => sc.net.send({ t: "kick", seat: i }) });
@@ -144,12 +126,13 @@ export function compactPanel(u, sc, panelObj) {
   app.hit({ id: "pbg", x: 800, y: 450, w: 8000, h: 6000, press: () => {}, fn: () => {} });
   const m = 6, w = u.W - m * 2, h = u.H - m * 2;
   u.panel(m, m, w, h, { r: 14, fill: "rgba(14,16,19,0.98)", border: "rgba(233,196,106,0.7)", shadow: true });
-  const tabs = [["table", "Table"], ["players", "Players"], ["avatar", "Avatar"], ["display", "Display"]], tw = Math.min(104, (w - 150) / 4);
+  const tabs = [["table", "Table"], ["players", "Players"], ["avatar", "Avatar"], ["display", "Display"], ["rules", "Rules"]], tw = Math.min(100, (w - 120) / 5);
   tabs.forEach(([id, name], i) => u.button({ id: "tab-" + id, x: m + 10 + tw / 2 + i * (tw + 6), y: m + 28, w: tw, h: 40, label: name, style: panelObj.tab === id ? "gold" : "dark", size: 13.5, fn: () => { panelObj.tab = id; app.invalidate(); } }));
-  u.button({ id: "pclose", x: m + w - 52, y: m + 28, w: 84, h: 40, label: "Close", style: "ghost", size: 13.5, fn: () => panelObj.close() });
+  u.button({ id: "pclose", x: m + w - 44, y: m + 28, w: 72, h: 40, label: "Close", style: "ghost", size: 13.5, fn: () => panelObj.close() });
   const x = m + 16, y = m + 62, cw = w - 32, ch = h - 70;
   if (panelObj.tab === "table") tableTab(u, sc, x, y, cw, ch, isHost);
   else if (panelObj.tab === "players") playersTab(u, sc, x, y, cw, ch, isHost);
-  else if (panelObj.tab === "avatar") avatarTab(u, x, y, cw, ch, (v) => sc.net.send({ t: "avatar", v }));
+  else if (panelObj.tab === "avatar") avatarPicker(u, x, y, cw, ch, (v) => sc.net.send({ t: "avatar", v }));
+  else if (panelObj.tab === "rules") rulesView(u, x, y, cw, ch);
   else displayTab(u, x, y, cw, ch, { rename: () => sc.rename() });
 }

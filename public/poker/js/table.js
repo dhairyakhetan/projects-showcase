@@ -5,7 +5,7 @@ import { roundRect, panel, button, ease } from "/blackjack/js/core.js";
 import { identity, saveIdentity } from "./net.js";
 import { drawAvatar, parse, faceOf } from "./avatar.js";
 import { TablePanel } from "./panel.js";
-import { isPhone, ui } from "./ui.js";
+import { isPhone, ui, designUi } from "./ui.js";
 
 const PLATE_W = 206, PLATE_H = 62;   // a seat's plate in its own units; phones scale the whole seat down
 // plate centres by seat relative to you: bottom, lower-left, upper-left, top, upper-right, lower-right
@@ -20,6 +20,7 @@ const DESKTOP = {
 };
 const DENOMS = [5000, 1000, 500, 100, 25, 5, 1];
 
+const CASH = [500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 250000, 1000000];
 const fmt = (n) => "$" + Math.round(n).toLocaleString("en-US");
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const now = () => performance.now();
@@ -43,6 +44,7 @@ export class TableScene {
     net.on.nametaken = (n) => this.chooseName(n);
     if (net.nameTaken) { const n = net.nameTaken; net.nameTaken = null; setTimeout(() => this.chooseName(n), 0); }
     net.on.closed = () => { this.app.toast("The owner closed the table", "info", 3.5); this.leave(true); };
+    net.on.denied = (by) => { this.app.toast(`${by} didn't let you in this time`, "bad", 3.5); this.leave(true); };
     net.on.kicked = () => { this.app.toast("You were removed from the table", "bad", 3.5); this.leave(true); };
     net.on.down = async () => { await this.app.openModal({ title: "Connection lost", body: "The table can't be reached any more. Your seat is held for a while if you come back to the same link.", buttons: [{ label: "Back to the lobby", value: 1, style: "gold" }], default: 1 }); this.leave(true); };
     this.apply(this.pendingState);
@@ -79,6 +81,36 @@ export class TableScene {
       this.net.send(seated ? { t: "rename", name: this.wantName } : { t: "sit", name: this.wantName, avatar: id.avatar });
     } finally { this.naming = false; }
   }
+  /** Five quick taps on your own picture in Settings opens the owner's hidden options. */
+  secretTap() {
+    const t = now();
+    this.taps = (this.taps || []).filter((x) => t - x < 2500);
+    this.taps.push(t);
+    if (this.taps.length >= 5) { this.taps = []; this.secretOpen = !this.secretOpen; this.sound("pop", 0.7); this.app.invalidate(); }
+  }
+  async editChips(i) {
+    const p = this.s.seats[i];
+    if (!p) return;
+    const v = await this.app.ask({ label: `How much cash should ${p.name} have?`, value: String(p.chips), max: 9 });
+    if (v === null || !this.alive) return;
+    const n = Math.floor(Number(String(v).replace(/[$,\s]/g, "")));
+    if (!Number.isFinite(n) || n < 0 || n > 10000000) return this.app.toast("Use a number from 0 to 10,000,000", "bad");
+    this.net.send({ t: "chips", seat: i, chips: n });
+    if (this.s.hand && this.s.hand.phase !== "done" && p.inHand && !p.folded) this.app.toast(`${p.name} gets ${fmt(n)} when this hand ends`, "info", 2.5);
+  }
+  reqCash(r) { return (this.cash ||= {})[r.rid] ?? this.s.cfg.stack; }
+  stepCash(r, d) {
+    const v = this.reqCash(r);
+    const i = d > 0 ? CASH.findIndex((c) => c > v) : CASH.findLastIndex((c) => c < v);
+    if (i >= 0) this.cash[r.rid] = CASH[i];
+    this.app.invalidate();
+  }
+  async typeCash(r) {
+    const v = await this.app.ask({ label: `Starting cash for ${r.name}`, value: String(this.reqCash(r)), max: 9 });
+    const n = Math.floor(Number(String(v ?? "").replace(/[$,\s]/g, "")));
+    if (v !== null && Number.isFinite(n) && n > 0 && n <= 10000000) { this.cash[r.rid] = n; this.app.invalidate(); }
+  }
+
   async closeTable() {
     const v = await this.app.openModal({ title: "Close this table?", body: "Everyone is sent back to the lobby and the table is deleted.", buttons: [{ label: "Keep it", value: 0 }, { label: "Close it", value: 1, style: "red" }], cancel: 0, default: 0 });
     if (v) this.net.send({ t: "close" });
@@ -131,6 +163,7 @@ export class TableScene {
   event(e, prev, s) {
     const t = now();
     if (e.k === "sit") this.sound("chair", 0.8);
+    else if (e.k === "request") { if (s.you >= 0 && s.you === s.host) { this.sound("notify", 0.9); this.app.toast("Someone wants to join", "gold", 2); } }
     else if (e.k === "deal") { this.sound("shuffle", 0.7); for (let k = 0; k < 6; k++) setTimeout(() => this.alive && this.sound("card_deal", 0.6, 0.05), 280 + k * 150); }
     else if (e.k === "act") {
       if (e.a === "fold") this.sound("card_place", 0.7);
@@ -236,6 +269,8 @@ export class TableScene {
     if (h?.phase === "done" && h.result) this.drawResult(ctx, t);
     if (!L.phone) this.drawLog(ctx, vx0, vy1, k);
     if (L.phone) this.drawBarPhone(ctx, L); else this.drawBar(ctx, k, vx0, vx1, vy1);
+    if (!this.panel && s.you >= 0 && s.you === s.host && s.requests?.length) this.drawRequest(L.phone ? ui(a) : designUi(a), L.phone);
+    if (s.pending) this.drawWaitingForOwner(L.phone ? ui(a) : designUi(a), L.phone);
     if (this.panel) this.panel.draw(ctx);
     if (this.status !== "open") {
       const txt = this.status === "down" ? "Connection lost" : "Reconnecting ...";
@@ -245,10 +280,50 @@ export class TableScene {
     }
   }
 
+  /** The owner's card when someone asks to join: who they are, and the cash they'll start with. */
+  drawRequest(u, phone) {
+    const s = this.s, r = s.requests[0], cash = this.reqCash(r), ctx = this.app.ctx;
+    const cw = phone ? Math.min(430, u.W - 24) : 560, ch = phone ? 164 : 236, cx = phone ? u.W / 2 : 800, top = phone ? 48 : 100, left = cx - cw / 2;
+    u.panel(left, top, cw, ch, { r: 16, fill: "rgba(12,14,18,0.97)", border: "#e9c46a", shadow: true });
+    u.hit({ id: "req-body", x: cx, y: top + ch / 2, w: cw, h: ch, press: () => {}, fn: () => {} });
+    const av = phone ? 54 : 80, ax = left + (phone ? 40 : 60), ay = top + (phone ? 38 : 58);
+    u.avatar(parse(faceOf(r)), ax, ay, av, "#e9c46a");
+    const tx = ax + av / 2 + (phone ? 14 : 22);
+    u.text(r.name, tx, ay - (phone ? 10 : 14), { size: phone ? 18 : 26, weight: "bold", family: "display", color: "#f6e3a8", align: "left", shadow: null, maxW: left + cw - tx - 12 });
+    u.text("wants to join your table", tx, ay + (phone ? 12 : 16), { size: phone ? 12.5 : 15, color: "#d6ccb2", align: "left", shadow: null });
+    // starting cash, which the owner picks
+    const sy = top + (phone ? 122 : 178), bh = phone ? 40 : 46;
+    u.text("STARTING CASH", left + 16, sy - (phone ? 30 : 38), { size: phone ? 10.5 : 12, weight: "bold", family: "num", color: "#c9a85a", align: "left", shadow: null });
+    u.button({ id: "rq-", x: left + 16 + bh / 2, y: sy, w: bh, h: bh, label: "−", style: "dark", size: 22, fn: () => this.stepCash(r, -1) });
+    u.button({ id: "rq-cash", x: left + 16 + bh + 8 + (phone ? 50 : 70), y: sy, w: phone ? 100 : 140, h: bh, label: fmt(cash), style: "ghost", size: phone ? 14 : 17, fn: () => this.typeCash(r) });
+    u.button({ id: "rq+", x: left + 16 + bh * 1.5 + 16 + (phone ? 100 : 140), y: sy, w: bh, h: bh, label: "+", style: "dark", size: 22, fn: () => this.stepCash(r, 1) });
+    const bw = phone ? 92 : 120, by = sy;
+    u.button({ id: "rq-yes", x: left + cw - 16 - bw / 2, y: by, w: bw, h: bh, label: "Let in", style: "green", size: phone ? 14 : 16, fn: () => { this.net.send({ t: "admit", rid: r.rid, chips: cash }); this.sound("pop", 0.6); } });
+    u.button({ id: "rq-no", x: left + cw - 16 - bw * 1.5 - 8, y: by, w: bw, h: bh, label: "Not now", style: "dark", size: phone ? 13 : 15, fn: () => this.net.send({ t: "deny", rid: r.rid }) });
+    if (s.requests.length > 1) u.text(`+${s.requests.length - 1} more waiting`, left + cw - 16, top + (phone ? 18 : 24), { size: phone ? 11 : 13, color: "#a99f88", shadow: null, align: "right" });
+    void ctx;
+  }
+
+  /** What someone sees while the owner decides whether to let them in. */
+  drawWaitingForOwner(u, phone) {
+    const a = this.app, s = this.s, owner = s.seats[s.host], [vx0, vy0, vx1, vy1] = a.view;
+    a.ctx.fillStyle = "rgba(0,0,0,0.6)"; a.ctx.fillRect(vx0 - 10, vy0 - 10, vx1 - vx0 + 20, vy1 - vy0 + 20);
+    a.hit({ id: "wait-bg", x: 800, y: 450, w: 8000, h: 6000, press: () => {}, fn: () => {} });
+    const cw = phone ? Math.min(400, u.W - 24) : 560, ch = phone ? 220 : 320, cx = phone ? u.W / 2 : 800, top = phone ? (u.H - ch) / 2 : 290 - ch / 2 + 120;
+    u.panel(cx - cw / 2, top, cw, ch, { r: 18, fill: "rgba(12,14,18,0.97)", border: "rgba(233,196,106,0.7)", shadow: true });
+    const av = phone ? 70 : 110, t = performance.now() / 1000;
+    if (owner) u.avatar(parse(faceOf(owner)), cx, top + (phone ? 50 : 80), av, "#e9c46a");
+    const name = owner?.name || "the owner";
+    u.text(`Asking ${name} to let you in${".".repeat(1 + (Math.floor(t * 2) % 3))}`, cx, top + (phone ? 108 : 166), { size: phone ? 16 : 22, weight: "bold", color: "#f6e3a8", shadow: null, maxW: cw - 30 });
+    u.text(owner && !owner.connected ? `${name} is offline right now. You'll get in once they're back.` : "They choose how much cash you start with.", cx, top + (phone ? 134 : 202), { size: phone ? 12 : 15, color: "#bfb494", shadow: null, maxW: cw - 30 });
+    u.button({ id: "wait-cancel", x: cx, y: top + ch - (phone ? 36 : 52), w: phone ? 140 : 180, h: phone ? 42 : 48, label: "Cancel", style: "dark", size: phone ? 14 : 16, fn: () => { this.net.send({ t: "cancel" }); this.leave(true); } });
+    this.bump(600);
+  }
+
   drawTop(ctx, k, vx0) {
     const a = this.app, s = this.s, x = vx0 + 16;
     button(a, { id: "leave", x: x + 62 * k, y: 40 * k, w: 124 * k, h: 40 * k, label: "Leave", icon: "back", style: "ghost", size: 15 * k, iconSize: 17 * k, fn: () => this.leave() });
-    const label = `TABLE ${s.code}`, sub = `blinds ${s.cfg.sb} / ${s.cfg.bb}`;
+    const label = `TABLE ${s.code}`, sub = `min bet ${fmt(s.cfg.bb)}`;
     const w = a.measure(label, { size: 16 * k, weight: "bold", family: "num" }) + a.measure(sub, { size: 13 * k }) + 56;
     const px = x + 124 * k + 14 + w / 2;
     panel(ctx, px - w / 2, 40 * k - 20 * k, w, 40 * k, { r: 20 * k, fill: "rgba(10,12,14,0.82)", border: "rgba(233,196,106,0.5)", bw: 1.2 });
@@ -257,20 +332,19 @@ export class TableScene {
     a.text(sub, px - w / 2 + 20 + lw + 14, 40 * k + 1, { size: 13 * k, color: "#bfb494", align: "left", shadow: null });
     const [, , vx1] = a.view;
     button(a, { id: "invite", x: vx1 - 16 - 86 * k, y: 40 * k, w: 172 * k, h: 40 * k, label: "Invite", icon: "plus", style: "ghost", size: 15 * k, iconSize: 17 * k, fn: () => this.invite() });
-    if (s.cfg.ownerEdge) this.pill(ctx, `OWNER'S LUCK · wins ~80%`, (vx0 + vx1) / 2, 40 * k, "#ffb199", 14 * k);
     button(a, { id: "settings", x: vx1 - 16 - 172 * k - 12 - 80 * k, y: 40 * k, w: 160 * k, h: 40 * k, label: "Settings", icon: "gear", style: "ghost", size: 15 * k, iconSize: 17 * k, fn: () => this.openPanel() });
+    button(a, { id: "rules", x: vx1 - 16 - 172 * k - 12 - 160 * k - 12 - 22 * k, y: 40 * k, w: 44 * k, h: 40 * k, icon: "info", style: "ghost", iconSize: 18 * k, fn: () => this.openPanel("rules") });
   }
 
-  openPanel() { this.panel = new TablePanel(this); this.app.invalidate(); }
+  openPanel(tab = "table") { this.panel = new TablePanel(this, tab); this.app.invalidate(); }
 
   drawTopPhone(L) {
     const a = this.app, u = ui(a), s = this.s, ctx = a.ctx, mono = a.store.settings.muted;
     u.button({ id: "leave", x: 48, y: 24, w: 84, h: 38, label: "Leave", icon: "back", style: "ghost", size: 13.5, iconSize: 15, fn: () => this.leave() });
-    const label = `${s.code}  ·  ${s.cfg.sb}/${s.cfg.bb}`, w = u.measure(label, { size: 13, weight: "bold", family: "num" }) + 26;
+    const label = `${s.code}  ·  min bet ${fmt(s.cfg.bb)}`, w = u.measure(label, { size: 13, weight: "bold", family: "num" }) + 26;
     u.panel(98, 10, w, 28, { r: 14, fill: "rgba(10,12,14,0.82)", border: "rgba(233,196,106,0.5)", bw: 1.1 });
     u.text(label, 98 + w / 2, 25, { size: 13, weight: "bold", family: "num", color: "#f6e3a8", shadow: null });
-    if (s.cfg.ownerEdge) { const bx = Math.max(u.W / 2, 98 + w + 16 + 70); ctx.save(); u.panel(bx - 72, 10, 144, 28, { r: 14, fill: "rgba(60,22,14,0.92)", border: "#ffb199", bw: 1.1 }); u.text("OWNER'S LUCK · ~80%", bx, 25, { size: 11, weight: "bold", family: "num", color: "#ffb199", shadow: null }); ctx.restore(); }
-    const icons = [["fs", "fullscreen", () => a.toggleFullscreen()], ["snd", mono ? "mute" : "sound", () => a.toggleMute()], ["settings", "gear", () => this.openPanel()], ["invite", "plus", () => this.invite()]];
+    const icons = [["fs", "fullscreen", () => a.toggleFullscreen()], ["snd", mono ? "mute" : "sound", () => a.toggleMute()], ["rules", "info", () => this.openPanel("rules")], ["settings", "gear", () => this.openPanel()], ["invite", "plus", () => this.invite()]];
     icons.forEach(([id, icon, fn], i) => u.button({ id, x: u.W - 28 - (icons.length - 1 - i) * 48, y: 24, w: 42, h: 38, icon, style: "ghost", iconSize: 18, fn }));
     void ctx; void L;
   }
@@ -371,7 +445,7 @@ export class TableScene {
     ctx.setLineDash([7, 6]); ctx.strokeStyle = "rgba(255,255,255,0.16)"; ctx.lineWidth = 1.5; ctx.stroke(); ctx.setLineDash([]);
     ctx.restore();
     const bw = L.phone ? 118 * f : 150, bh = L.phone ? 40 * f : 40, size = L.phone ? 14 * f : 15;
-    if (s.you < 0) button(a, { id: "sit" + i, x: X, y: Y, w: bw, h: bh, label: "Sit here", style: "gold", size, fn: () => this.net.send({ t: "sit", name: identity().name, avatar: identity().avatar }) });
+    if (s.you < 0 && !s.pending) button(a, { id: "sit" + i, x: X, y: Y, w: bw, h: bh, label: "Sit here", style: "gold", size, fn: () => this.net.send({ t: "sit", name: identity().name, avatar: identity().avatar }) });
     else if (isHost) button(a, { id: "bot" + i, x: X, y: Y, w: L.phone ? 96 * f : 130, h: L.phone ? 36 * f : 36, label: "+ Bot", style: "ghost", size: L.phone ? 13 * f : 14, fn: () => this.net.send({ t: "bot" }) });
     else a.text("Empty seat", X, Y, { size: 14 * z, color: "rgba(255,255,255,0.28)", shadow: null });
   }
@@ -482,7 +556,8 @@ export class TableScene {
   barMessage() {
     const s = this.s, h = s.hand, me = this.me();
     let msg = "";
-    if (s.you < 0) msg = "You're watching. Take an empty seat to play.";
+    if (s.pending) msg = `Waiting for ${s.seats[s.host]?.name || "the owner"} to let you in`;
+    else if (s.you < 0) msg = "You're watching. Take an empty seat to play.";
     else if (!s.started) msg = s.you === s.host ? "Add players or bots, then press Start" : "Waiting for the host to start";
     else if (me?.chips === 0 && !(h && h.phase !== "done" && me.inHand)) msg = "You're out of chips";
     else if (me?.out) msg = s.paused ? "You're sitting out, so the game is paused" : "You're sitting out";
