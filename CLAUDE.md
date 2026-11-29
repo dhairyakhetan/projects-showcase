@@ -153,7 +153,9 @@ next.config.ts                experimental.globalNotFound + file tracing for /po
     once while the rest of the artwork streams in (scenes draw nothing for an image
     that hasn't arrived, and Play waits for the artwork it needs).
   - **Top bar** (in `page.html`): `dk_` tile, bordered "back to the site", an
-    active-tab chip (`06 Blackjack.js`, the portfolio header's look), and working
+    active-tab chip (`06 Blackjack.js`, the portfolio header's look), a dim second tab
+    `07 Poker.js` that switches games (`.swap`; poker's bar has the mirror one, and its lobby a
+    "Play blackjack instead" button because poker hides the bar on phones), and working
     sound and fullscreen buttons. He asked for it to be improved twice, so it is
     **never hidden** (only in real fullscreen): on a short landscape screen it
     shrinks to 36 px and drops the labels.

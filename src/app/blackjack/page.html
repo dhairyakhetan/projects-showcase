@@ -44,6 +44,12 @@
   .tab { display: flex; align-items: center; gap: 10px; padding: 0 22px; border-right: 1px solid var(--line); border-top: 2px solid var(--accent); background: #121410; color: var(--fg); }
   .tab em { font-style: normal; font-size: 10px; color: var(--accent); }
   .tab span { color: #6f7268; }
+  /* the other game, as a second file tab you can switch to */
+  .swap { display: flex; align-items: center; gap: 10px; padding: 0 20px; border-right: 1px solid var(--line); color: var(--dim); transition: background .15s, color .15s; }
+  .swap em { font-style: normal; font-size: 10px; color: #6f7268; transition: color .15s; }
+  .swap span { color: #4c4f47; transition: color .15s; }
+  .swap:hover, .swap:focus-visible { background: var(--accent); color: var(--bg); outline: none; }
+  .swap:hover em, .swap:hover span, .swap:focus-visible em, .swap:focus-visible span { color: var(--bg); }
   .spacer { flex: 1; }
   .ctl { display: flex; align-items: center; gap: 8px; padding: 0 18px; border: 0; border-left: 1px solid var(--line); background: transparent; color: var(--dim); cursor: pointer; transition: background .15s, color .15s; }
   .ctl b { font-weight: 400; color: var(--fg); }
@@ -79,8 +85,8 @@
   @media (orientation: portrait) and (max-width: 700px) { #rotate { display: block; } }
   #app:fullscreen header, #app:fullscreen #rotate { display: none; }
   /* short screens (a phone on its side): the same bar, slimmer, so the table keeps its room */
-  @media (max-height: 520px) { header { height: 36px; } .logo, .back, .ctl { padding: 0 14px; } .tab { display: none; } }
-  @media (max-width: 760px) { .tab, .ctl b { display: none; } .back .lbl { display: none; } .ctl { padding: 0 16px; } }
+  @media (max-height: 520px) { header { height: 36px; } .logo, .back, .ctl, .swap { padding: 0 14px; } .tab { display: none; } }
+  @media (max-width: 760px) { .tab, .ctl b, .swap em, .swap span { display: none; } .swap { padding: 0 14px; } .back .lbl { display: none; } .ctl { padding: 0 16px; } }
   @media (display-mode: standalone) and (orientation: portrait), (display-mode: fullscreen) and (orientation: portrait) { #rotate { display: block; } }
 </style>
 </head>
@@ -90,6 +96,7 @@
     <span class="logo"><b>dk</b>_</span>
     <a class="back" href="/home" aria-label="Back to the portfolio"><span class="arrow">&larr;</span><span class="lbl">back to the site</span></a>
     <span class="tab"><em>06</em>Blackjack<span>.js</span></span>
+    <a class="swap" href="/poker" aria-label="Switch to poker"><em>07</em>Poker<span>.js</span></a>
     <span class="spacer"></span>
     <button class="ctl" id="snd" type="button" aria-label="Sound on or off"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path id="sndwave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg><b id="sndl">sound on</b></button>
     <button class="ctl" id="fs" type="button" aria-label="Fullscreen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><b>fullscreen</b></button>

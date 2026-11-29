@@ -80,6 +80,7 @@ export class LobbyScene {
     const cy = u.H * 0.58;
     u.avatar(parse(identity().avatar), lx - 108, cy + 18, 46, "rgba(233,196,106,0.9)");
     u.button({ id: "lob-name", x: lx + 28, y: cy + 18, w: 206, h: 40, label: nm ? `Playing as ${nm}` : "Choose your name", style: "ghost", size: 13, fn: () => a.goto("profile") });
+    u.button({ id: "lob-bj", x: lx, y: cy + 72, w: 262, h: 42, label: "Play blackjack instead", icon: "cards", style: "felt", size: 13.5, iconSize: 15, fn: () => location.assign("/blackjack") });
     const bh = 46, gap = 10, total = items.length * bh + (items.length - 1) * gap, top = (u.H - total) / 2, bw = Math.min(250, u.W * 0.38);
     items.forEach((it, i) => u.button({ id: "lob" + i, x: rx, y: top + bh / 2 + i * (bh + gap), w: bw, h: bh, label: it.label, icon: it.icon, style: it.style, size: i === 0 ? 17 : 15, iconSize: 18, fn: it.fn }));
   }
@@ -102,6 +103,7 @@ export class LobbyScene {
     const nm = identity().name;
     drawAvatar(ctx, parse(identity().avatar), lx - 152 * k, y + 22, 46 * k, "rgba(233,196,106,0.9)");
     button(a, { id: "lob-name", x: lx + 32 * k, y: y + 22, w: 296 * k, h: 40 * k, label: nm ? `Playing as ${nm}` : "Choose your name & face", style: "ghost", size: 14 * k, fn: () => a.goto("profile") });
+    button(a, { id: "lob-bj", x: lx, y: y + 80 * k, w: 360 * k, h: 44 * k, label: "Play blackjack instead", icon: "cards", style: "felt", size: 15 * k, iconSize: 17 * k, fn: () => location.assign("/blackjack") });
 
     const rx = 1130;
     a.assets.card(ctx, "AS", rx - 100, 330 + bob(0), { scale: 1.45, rot: -0.3 });
