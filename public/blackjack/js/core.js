@@ -213,110 +213,6 @@ export class App {
     this.store.save();
   }
 
-  // ------------------------------------------------------------ frame loop
-  _frame(now) {
-    requestAnimationFrame((t) => this._frame(t));
-    const dt = Math.min(0.1, (now - this.last) / 1000);
-    this.last = now;
-    const dimTo = this.modal ? 1 : 0;
-    this.dim = (this.dim || 0) + (dimTo - (this.dim || 0)) * Math.min(1, dt * 12);
-    if (Math.abs(this.dim - dimTo) < 0.01) this.dim = dimTo;
-    let active = this.tweens.length > 0 || this.toasts.length > 0 || this.keepAlive > 0 || !!this.modal || !!this.leaving?.length || this.dim !== dimTo;
-    if (this.tweens.length) {
-      const done = [];
-      for (const tw of this.tweens) {
-        tw.t += dt;
-        const k = Math.min(1, tw.t / tw.dur);
-        try { tw.fn(tw.easing(k)); } catch (e) { console.error(e); }
-        if (k >= 1) done.push(tw);
-      }
-      if (done.length) { this.tweens = this.tweens.filter((t) => !done.includes(t)); for (const d of done) d.resolve(); }
-    }
-    for (const t of this.toasts) t.t += dt;
-    this.toasts = this.toasts.filter((t) => t.t < t.dur + 0.6);
-    this.scene?.update?.(dt);
-    if (!(this.dirty || active)) return;
-    this.dirty = false;
-    this._draw();
-  }
-
-  _draw() {
-    const { ctx } = this;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = "#06120a";
-    ctx.fillRect(0, 0, this.W, this.H);
-    ctx.setTransform(this.S, 0, 0, this.S, this.ox, this.oy);
-    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
-    this.nextHits = [];
-    this.locked = !!this.modal;
-    try { this.scene?.draw(ctx); } catch (e) { console.error(e); }
-    this._drawModals();
-    this._drawToasts();
-    this.hits = this.nextHits;
-    // keep hover in step with what is under a stationary pointer after a redraw
-    if (!this.touch && this.pointer.inside !== null) {
-      const h = this._hitAt(this.pointer.x, this.pointer.y);
-      const id = h ? h.id : null;
-      if (id !== this.hoverId && !this.pointer.down) this.hoverId = id;
-    }
-    this.locked = false;
-  }
-
-  // text: size in design units
-  text(str, x, y, o = {}) {
-    const { ctx } = this, size = o.size || 18;
-    ctx.font = `${o.italic ? "italic " : ""}${o.weight || "normal"} ${size}px ${FONTS[o.family || "ui"]}`;
-    ctx.textAlign = o.align || "center";
-    ctx.textBaseline = o.base || "middle";
-    const sh = o.shadow === undefined || o.shadow === true ? "rgba(0,0,0,0.85)" : o.shadow;
-    if (sh) {
-      const off = o.shadowOff ?? Math.max(1, size * 0.07);
-      ctx.fillStyle = sh;
-      ctx.fillText(str, x + off, y + off, o.maxW);
-    }
-    ctx.fillStyle = o.color || "#f4ecd8";
-    ctx.fillText(str, x, y, o.maxW);
-  }
-  measure(str, o = {}) {
-    const { ctx } = this;
-    ctx.font = `${o.italic ? "italic " : ""}${o.weight || "normal"} ${o.size || 18}px ${FONTS[o.family || "ui"]}`;
-    return ctx.measureText(str).width;
-  }
-  /** Wrapped paragraph; returns the height used. */
-  paragraph(str, x, y, width, o = {}) {
-    const words = str.split(" "), lines = [];
-    let cur = "";
-    for (const w of words) {
-      const t = cur ? cur + " " + w : w;
-      if (cur && this.measure(t, o) > width) { lines.push(cur); cur = w; } else cur = t;
-    }
-    lines.push(cur);
-    const lh = (o.size || 18) * 1.35;
-    lines.forEach((l, i) => this.text(l, x, y + i * lh, { ...o, base: "top", shadow: o.shadow ?? null }));
-    return lines.length * lh;
-  }
-
-  _drawToasts() {
-    const { ctx } = this, [vx0, vy0] = this.view;
-    let y = vy0 + 70;
-    for (const t of this.toasts) {
-      const kk = this.uiScale ?? (this.touch ? 1.35 : 1), size = 17 * kk;
-      const col = { info: "#e9c46a", good: "#6ed282", bad: "#f06e64", gold: "#ffd25a" }[t.kind] || "#e9c46a";
-      const w = this.measure(t.text, { size, weight: "bold" }) + 56 * kk, h = 46 * kk;
-      const a = Math.min(1, t.t / 0.25, (t.dur + 0.6 - t.t) / 0.4);
-      const slide = (1 - ease.outBack(Math.min(1, t.t / 0.32))) * -60;
-      ctx.save();
-      ctx.globalAlpha = Math.max(0, a);
-      ctx.translate(0, y + slide);
-      roundRect(ctx, 800 - w / 2, -h / 2, w, h, h / 2);
-      ctx.fillStyle = "rgba(14,15,18,0.93)"; ctx.fill();
-      ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.stroke();
-      this.text(t.text, 800, 0, { size, weight: "bold", color: col, shadow: null });
-      ctx.restore();
-      y += h + 10;
-    }
-  }
-
   _drawModals() {
     const { ctx } = this, [vx0, vy0, vx1, vy1] = this.view, now = performance.now();
     if (this.dim > 0) { ctx.fillStyle = `rgba(0,0,0,${0.6 * this.dim})`; ctx.fillRect(vx0 - 10, vy0 - 10, vx1 - vx0 + 20, vy1 - vy0 + 20); }
@@ -325,8 +221,7 @@ export class App {
     for (const m of this.leaving) {
       const p = (now - m.tc) / 170;
       this._ghost = true;
-      this._drawModal(m, 1 - p, 1 - 0.03 * p, 10 * p);
-      this._ghost = false;
+      try { this._drawModal(m, 1 - p, 1 - 0.03 * p, 10 * p); } catch (e) { console.error(e); } finally { this._ghost = false; }
     }
     if (!this.modal) return;
     this.hit({ id: "modal-bg", x: 800, y: 450, w: 8000, h: 6000, modal: true, pad: 0 });
@@ -401,8 +296,9 @@ export class App {
     this.nextHits = [];
     this.locked = !!this.modal;
     try { this.scene?.draw(ctx); } catch (e) { console.error(e); }
-    this._drawModals();
-    this._drawToasts();
+    // a drawing error in a popup or toast must not stop the frame from publishing its buttons
+    try { this._drawModals(); } catch (e) { console.error(e); this._ghost = false; }
+    try { this._drawToasts(); } catch (e) { console.error(e); }
     this.hits = this.nextHits;
     // keep hover in step with what is under a stationary pointer after a redraw
     if (!this.touch && this.pointer.inside !== null) {
@@ -468,37 +364,6 @@ export class App {
     }
   }
 
-  _drawModal() {
-    const m = this.modal, { ctx } = this, [vx0, vy0, vx1, vy1] = this.view;
-    const k = this.uiScale ?? (this.touch ? 1.35 : 1);   // poker sets uiScale on phones so modals stay readable
-    const a = Math.min(1, (performance.now() - m.t0) / 140);
-    ctx.save();
-    ctx.globalAlpha = a;
-    ctx.fillStyle = "rgba(0,0,0,0.6)"; ctx.fillRect(vx0 - 10, vy0 - 10, vx1 - vx0 + 20, vy1 - vy0 + 20);
-    this.hit({ id: "modal-bg", x: 800, y: 450, w: 8000, h: 6000, modal: true, pad: 0 });
-    // never wider than the window (a phone held upright), and buttons that won't fit side by side stack
-    const width = Math.min((m.width || 560) * k, vx1 - vx0 - 32 * k), bodyW = width - 70 * k, size = 17 * k;
-    const bodyH = m.body ? this.paragraph(m.body, 0, -9999, bodyW, { size }) : 0;
-    const extraH = m.extraH || 0;
-    const btns = m.buttons, n = btns.length;
-    let bw = Math.min(220 * k, (width - 60 * k - (n - 1) * 16) / n);
-    const stack = n > 1 && btns.some((b) => this.measure(b.label, { size: 17 * k, weight: "bold" }) + 28 * k > bw);
-    if (stack) bw = width - 60 * k;
-    const block = stack ? n * 50 * k + (n - 1) * 12 * k : 50 * k;
-    const h = 70 * k + (m.body ? bodyH + 18 * k : 0) + extraH + 36 * k + block;
-    const cy = m.cy ?? 450, top = cy - h / 2;
-    panel(ctx, 800 - width / 2, top, width, h, { r: 18, fill: "rgba(16,18,22,0.97)", border: "rgba(233,196,106,0.7)", shadow: true });
-    this.text(m.title, 800, top + 40 * k, { size: 24 * k, weight: "bold", family: "display", color: "#f2d07a" });
-    let y = top + 70 * k;
-    if (m.body) { ctx.textAlign = "center"; this.paragraph(m.body, 800, y, bodyW, { size, color: "#ece4d2", align: "center" }); y += bodyH + 18 * k; }
-    m.extra?.(800, y, width);
-    const x0 = 800 - (n * bw + (n - 1) * 16) / 2 + bw / 2, by = top + h - 23 * k - block + 25 * k;
-    btns.forEach((b, i) => {
-      const bx = stack ? 800 : x0 + i * (bw + 16), byi = stack ? by + i * 62 * k : by;
-      button(this, { id: "modal-" + i, x: bx, y: byi, w: bw, h: 50 * k, label: b.label, style: b.style || "dark", size: 17 * k, modal: true, fn: () => this.closeModal(b.value) });
-    });
-    ctx.restore();
-  }
 }
 
 // ------------------------------------------------------------------ drawing helpers

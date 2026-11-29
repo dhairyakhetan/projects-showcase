@@ -158,7 +158,15 @@ next.config.ts                experimental.globalNotFound + file tracing for /po
     drop off and $10K / $50K appear on the right, and so on up; big chips are drawn
     procedurally (`drawChip` in `assets.js`).
   - The loading overlay's invisible "Skip loading?" button used to swallow clicks after
-    loading (`#loading.done` now has `pointer-events: none`). `/poker`'s page likely has the same bug.
+    loading (`#loading.done` and everything in it now take no pointer events) — on both pages.
+  - **The "freeze after creating a table" bug (fixed 29 Nov 2026)**: an edit duplicated a block
+    of `core.js`, and the later copy held the *old* `_drawModal()`, which assumed a popup was
+    open. Closing the last popup (Create → chips → table) made it throw while drawing the
+    fading popup, leaving `_ghost` on, so no button ever registered again. Every `App` method
+    now exists once (check with `grep -oE "^  [a-zA-Z_]+\(" core.js | sort | uniq -d`), the fade
+    resets `_ghost` in a `finally`, and popup/toast drawing can't stop a frame publishing its
+    buttons. Test flows with **real clicks/taps** (`page.mouse.click` / `touchscreen.tap` at
+    the button's screen position), not by calling `hits[].fn()` — that skipped this bug.
   - **Drawing** is one `<canvas>` in a 1600×900 design space (`core.js`: letterboxed
     with the felt filling the rest, one transform, so resize/rotate just work).
     Input is immediate-mode: every frame, buttons call `button()`/`app.hit()`, and

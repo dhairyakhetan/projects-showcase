@@ -23,11 +23,16 @@ export function landscapeFirst({ allowUpright = false, note } = {}) {
       settled = true;
       document.body.classList.remove("turn-ask");
       removeEventListener("resize", check);
+      removeEventListener("orientationchange", check);
+      clearInterval(poll);
       $("turnx").onclick = $("turnu").onclick = null;
       resolve(v);
     };
     const check = () => { if (!upright()) setTimeout(() => done("landscape"), 250); };
+    // some phones turn without a resize event reaching the page in time, so look every half second too
     addEventListener("resize", check);
+    addEventListener("orientationchange", check);
+    const poll = setInterval(check, 500);
     $("turnx").onclick = () => done(null);
     $("turnu").onclick = () => done("upright");
   });

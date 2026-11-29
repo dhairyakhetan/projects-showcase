@@ -59,7 +59,9 @@
   #stage { position: relative; flex: 1; min-height: 0; background: #06120a; }
   #game { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; outline: none; }
   #loading { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center; background: #06120a; transition: opacity .35s; }
-  #loading.done { opacity: 0; pointer-events: none; }
+  /* once loaded, nothing in the loading screen may catch a tap (its Skip button used to, invisibly) */
+  #loading.done { opacity: 0; pointer-events: none; visibility: hidden; transition: opacity .35s, visibility 0s .35s; }
+  #loading.done * { pointer-events: none !important; }
   #loading h1 { margin: 0; font: 400 clamp(28px, 6vw, 44px)/1 Georgia, "Times New Roman", serif; color: #f2d07a; letter-spacing: .02em; }
   #track { width: min(320px, 70vw); height: 3px; background: #1a2a20; }
   #bar { height: 100%; width: 0; background: var(--accent); transition: width .3s; }

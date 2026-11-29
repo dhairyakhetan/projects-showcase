@@ -131,6 +131,7 @@ export class TableScene {
   apply(s) {
     const prev = this.s, t = now(), a = this.app;
     this.prev = prev; this.s = s; this.recv = t;
+    this.L ||= this.layout();
     if (this.wantName && s.you >= 0 && s.seats[s.you]?.name === this.wantName) { const id = identity(); id.name = this.wantName; saveIdentity(id); this.wantName = null; }
     const h = s.hand, ph = prev?.hand;
     const sameHand = h && ph && ph.n === h.n;
