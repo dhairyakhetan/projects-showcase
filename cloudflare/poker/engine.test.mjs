@@ -8,6 +8,41 @@ const eq = (a, b, m) => { n++; assert.deepEqual(a, b, m); };
 
 // ------------------------------------------------------------------ evaluator
 const sc = (s) => E.bestScore(s.split(" "));
+
+// the old, obviously-correct evaluator (every 5 of 7), to check the fast one against
+const RK = "23456789TJQKA", rk = (c) => RK.indexOf(c[0] === "1" ? "T" : c[0]) + 2, st = (c) => c[c.length - 1];
+function slow5(cards) {
+  const r = cards.map(rk).sort((a, b) => b - a), flush = cards.every((c) => st(c) === st(cards[0]));
+  let sh = 0;
+  if (new Set(r).size === 5) { if (r[0] - r[4] === 4) sh = r[0]; else if (r[0] === 14 && r[1] === 5 && r[4] === 2) sh = 5; }
+  const cn = {}; for (const x of r) cn[x] = (cn[x] || 0) + 1;
+  const g = Object.entries(cn).map(([k, n]) => [n, +k]).sort((a, b) => b[0] - a[0] || b[1] - a[1]);
+  let cat, tb;
+  if (sh && flush) { cat = 8; tb = [sh]; } else if (g[0][0] === 4) { cat = 7; tb = [g[0][1], g[1][1]]; }
+  else if (g[0][0] === 3 && g[1][0] === 2) { cat = 6; tb = [g[0][1], g[1][1]]; } else if (flush) { cat = 5; tb = r; }
+  else if (sh) { cat = 4; tb = [sh]; } else if (g[0][0] === 3) { cat = 3; tb = [g[0][1], ...g.slice(1).map((x) => x[1])]; }
+  else if (g[0][0] === 2 && g[1][0] === 2) { cat = 2; tb = [g[0][1], g[1][1], g[2][1]]; }
+  else if (g[0][0] === 2) { cat = 1; tb = [g[0][1], ...g.slice(1).map((x) => x[1])]; } else { cat = 0; tb = r; }
+  let v = cat; for (let k = 0; k < 5; k++) v = v * 15 + (tb[k] || 0); return v;
+}
+function slowBest(c) {
+  let b = -1;
+  const pick = (start, chosen) => {
+    if (chosen.length === 5) { b = Math.max(b, slow5(chosen)); return; }
+    for (let k = start; k < c.length; k++) pick(k + 1, [...chosen, c[k]]);
+  };
+  pick(0, []);
+  return b;
+}
+{
+  const rnd = ((x) => () => (x = (Math.imul(x, 1664525) + 1013904223) >>> 0) / 2 ** 32)(99);
+  for (let k = 0; k < 30000; k++) {
+    const d = E.freshDeck(); for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; }
+    const n = 5 + (k % 3), cards = d.slice(0, n);
+    if (E.bestScore(cards) !== slowBest(cards)) throw new Error("fast evaluator disagrees on " + cards.join(" "));
+  }
+  n++;
+}
 ok(sc("AS KS QS JS 10S 2D 3C") > sc("9H 9D 9S 9C AH 2D 3C"), "straight flush > quads");
 ok(sc("9H 9D 9S 9C AH 2D 3C") > sc("KH KD KS 2C 2H 5D 6C"), "quads > full house");
 ok(sc("KH KD KS 2C 2H 5D 6C") > sc("AH 9H 7H 4H 2H KD KC"), "full house > flush");
@@ -192,7 +227,7 @@ for (const players of [2, 3, 4, 5, 6]) {
         if (++guard > 400) throw new Error("hand never finished");
         const cur = t.hand.cur;
         ok(cur >= 0, "someone is always to act in a live hand");
-        const d = E.botDecide(t, cur, rnd);
+        const d = E.botDecide(t, cur, rnd, { sims: 30 });
         const r = E.act(t, cur, d.action, d.amount);
         if (!r.ok) throw new Error(`bot made an illegal move ${JSON.stringify(d)}: ${r.error}`);
         ok(t.seats.every((s) => !s || s.chips >= 0));
@@ -268,7 +303,7 @@ for (const [label, on] of [["off", false], ["on", true]]) {
       if (!E.startHand(t, rng)) break;
       dealt++;
       // the owner plays every hand to the end (an owner who folds can't win it); the others play normally
-      while (t.hand.phase !== "done") { const c = t.hand.cur, d = c === 0 ? { action: "call" } : E.botDecide(t, c, rnd); E.act(t, c, d.action, d.amount); }
+      while (t.hand.phase !== "done") { const c = t.hand.cur, d = c === 0 ? { action: "call" } : E.botDecide(t, c, rnd, { sims: 30 }); E.act(t, c, d.action, d.amount); }
       if (t.hand.result.won[0] > 0) won++;
       eq(t.seats.reduce((a, s) => a + (s ? s.chips : 0), 0), before, "chips conserved with owner's luck");
     }
@@ -299,6 +334,83 @@ for (const [label, on] of [["off", false], ["on", true]]) {
   E.cleanup(t);
   eq(t.seats[2].chips, 123, "applied once the hand is over");
   const u = table(["A"]); eq(E.addPlayer(u, { id: "x", name: "X", chips: 777 }), 1); eq(u.seats[1].chips, 777, "a chosen starting cash");
+}
+
+// ------------------------------------------------------------------ the new bots: odds, reads, bluff-catching
+// The previous bot, kept here as a yardstick the new one has to beat.
+function oldBot(t, i, rnd) {
+  const o = E.options(t, i), h = t.hand, p = h.p[i], s = t.seats[i];
+  const str = h.board.length ? E.handStrength(p.cards, h.board) : E.preflopStrength(p.cards);
+  const potNow = E.pot(t), v = str + (rnd() - 0.5) * 0.12, bluff = rnd() < 0.07 && o.canRaise && h.board.length > 0;
+  const sizeTo = (f) => Math.max(o.minTo, Math.min(o.maxTo, Math.round((h.bet + Math.max(h.minRaise, f * (potNow + o.toCall))) / t.cfg.sb) * t.cfg.sb));
+  if (o.canCheck) return o.canRaise && (v > 0.62 || bluff) ? { action: "raise", amount: sizeTo(v > 0.85 ? 0.75 : 0.5) } : { action: "check" };
+  const odds = o.toCall / (potNow + o.toCall);
+  if (o.canRaise && v > 0.8 && rnd() < 0.7) return { action: v > 0.95 ? "allin" : "raise", amount: sizeTo(0.75) };
+  if (bluff && o.toCall < potNow * 0.5) return { action: "raise", amount: sizeTo(0.6) };
+  return v + 0.05 > odds * 1.15 + (o.toCall >= s.chips * 0.6 ? 0.3 : 0) ? { action: "call" } : { action: "fold" };
+}
+// A maniac: bets or raises the pot with anything, most of the time.
+function maniac(t, i, rnd) {
+  const o = E.options(t, i), h = t.hand, potNow = E.pot(t);
+  if (o.canRaise && rnd() < 0.75) { const to = Math.max(o.minTo, Math.min(o.maxTo, h.bet + potNow)); return to >= o.maxTo ? { action: "allin" } : { action: "raise", amount: to }; }
+  return { action: o.canCheck ? "check" : "call" };
+}
+function duel(players, games, seed) {
+  // players: [{name, play(t,i,rnd)}]; stacks refill each hand so one bust doesn't end it
+  const rng = seeded(seed), rnd = () => rng(1e6) / 1e6, t = E.newTable("DUEL", "mid");
+  players.forEach((p, i) => E.addPlayer(t, { id: "x" + i, name: p.name, bot: true }));
+  t.started = true;
+  const net = players.map(() => 0);
+  for (let g = 0; g < games; g++) {
+    t.seats.forEach((s) => { if (s) s.chips = t.cfg.stack; });
+    if (!E.startHand(t, rng)) break;
+    while (t.hand.phase !== "done") { const c = t.hand.cur, d = players[c].play(t, c, rnd); const r = E.act(t, c, d.action, d.amount); if (!r.ok) E.act(t, c, "fold"); }
+    t.seats.forEach((s, i) => { if (s) net[i] += s.chips - t.cfg.stack; });
+  }
+  return net.map((x) => x / games / t.cfg.bb);   // big blinds won per hand
+}
+{
+  const newBot = (t, i, rnd) => E.botDecide(t, i, rnd, { sims: 120 });
+  const t0 = performance.now();
+  const hu = duel([{ name: "New", play: newBot }, { name: "Old", play: oldBot }], 1500, 501);
+  const ms = performance.now() - t0;
+  console.log(`  new vs old bot, heads-up: new ${hu[0].toFixed(3)} big blinds a hand (${ms.toFixed(0)} ms)`);
+  ok(hu[0] > 0.05, "the new bot beats the old one heads-up");
+  const ring = duel([{ name: "N1", play: newBot }, { name: "O1", play: oldBot }, { name: "N2", play: newBot }, { name: "O2", play: oldBot }], 900, 502);
+  console.log(`  4-handed: new ${((ring[0] + ring[2]) / 2).toFixed(3)} vs old ${((ring[1] + ring[3]) / 2).toFixed(3)} big blinds a hand`);
+  ok(ring[0] + ring[2] > ring[1] + ring[3], "and at a fuller table");
+  const vsManiac = duel([{ name: "New", play: newBot }, { name: "Maniac", play: maniac }], 1500, 503);
+  const oldVsManiac = duel([{ name: "Old", play: oldBot }, { name: "Maniac", play: maniac }], 1500, 503);
+  console.log(`  vs a maniac who bets the pot with anything: new ${vsManiac[0].toFixed(3)}, old ${oldVsManiac[0].toFixed(3)} big blinds a hand`);
+  ok(vsManiac[0] > 0.3, "the new bot punishes a bluffer"); ok(vsManiac[0] > oldVsManiac[0], "much better than the old one did");
+}
+{
+  // the read changes the call: same cards, same bet, a known bluffer gets called more often
+  const rng = seeded(77);
+  const setup = (bluffer) => {
+    const t = table(["Bot", "Them"]); t.seats[0].bot = true;
+    if (bluffer) Object.assign(E.statsOf(t, 1), { acts: 60, aggr: 40, shown: 20, bluffs: 14 });
+    else Object.assign(E.statsOf(t, 1), { acts: 60, aggr: 8, shown: 20, bluffs: 0 });
+    E.startHand(t, rng);
+    give(t, 0, "KS 8D"); give(t, 1, "2C 3D");
+    t.hand.board = ["KH", "7C", "4S"]; t.hand.phase = "flop";
+    return t;
+  };
+  const a = setup(true), b = setup(false);
+  // "Them" bets big into the bot on the flop
+  for (const t of [a, b]) { t.hand.cur = 1; t.hand.p[1].needs = true; t.hand.p[0].needs = true; E.act(t, 1, "raise", 400); }
+  const ea = E.equity(a, 0, 3000), eb = E.equity(b, 0, 3000);
+  console.log(`  top pair facing a big bet: ${(ea * 100).toFixed(0)}% against a known bluffer, ${(eb * 100).toFixed(0)}% against a player who never bluffs`);
+  ok(ea > eb + 0.1, "the bot believes a bluffer less");
+}
+{
+  // fast enough for a Worker: one decision at a full table, at the real sim count
+  const t = table(["A", "B", "C", "D", "E", "F"]); E.startHand(t, seeded(9));
+  const c = t.hand.cur, t0 = performance.now();
+  for (let k = 0; k < 20; k++) E.botDecide(t, c, Math.random);
+  const per = (performance.now() - t0) / 20;
+  console.log(`  one bot decision at a 6-seat table: ${per.toFixed(2)} ms`);
+  ok(per < 8, "a decision stays cheap");
 }
 
 console.log(`${n} poker engine assertions passed`);

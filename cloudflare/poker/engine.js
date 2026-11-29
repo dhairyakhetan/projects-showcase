@@ -68,44 +68,56 @@ export function cryptoInt(n) {
 
 // ------------------------------------------------------------------ hand evaluation
 // A hand's score is category * 15^5 + its five tie-break ranks in base 15, so
-// comparing two numbers compares two hands.
-function score5(cards) {
-  const r = cards.map(rankOf).sort((a, b) => b - a);
-  const flush = cards.every((c) => suitOf(c) === suitOf(cards[0]));
-  let straightHigh = 0;
-  if (new Set(r).size === 5) {
-    if (r[0] - r[4] === 4) straightHigh = r[0];
-    else if (r[0] === 14 && r[1] === 5 && r[4] === 2) straightHigh = 5;
+// comparing two numbers compares two hands. Cards are turned into small ints
+// once (rank << 2 | suit) and scored straight from rank and suit counts, so the
+// bots can run thousands of evaluations per decision.
+const CARD_INT = new Map();
+for (const s of "SHDC") for (const r of RANKS) { const code = (r === "T" ? "10" : r) + s; CARD_INT.set(code, ((RANKS.indexOf(r) + 2) << 2) | "SHDC".indexOf(s)); }
+export const cardInt = (c) => CARD_INT.get(c);
+
+const B5 = [15 ** 4, 15 ** 3, 15 ** 2, 15, 1], CAT = 15 ** 5;
+const cnt = new Uint8Array(15), sc = new Uint8Array(4), sm = new Uint16Array(4);
+
+function straightHigh(mask) {
+  if (mask & (1 << 14)) mask |= 2;               // an ace also plays low
+  for (let hi = 14; hi >= 5; hi--) if (((mask >> (hi - 4)) & 31) === 31) return hi;
+  return 0;
+}
+
+/** Best score of 5 to 7 cards given as ints. */
+export function scoreInts(cs) {
+  cnt.fill(0); sc.fill(0); sm.fill(0);
+  let mask = 0;
+  for (const c of cs) { const r = c >> 2, u = c & 3; cnt[r]++; sc[u]++; sm[u] |= 1 << r; mask |= 1 << r; }
+  for (let u = 0; u < 4; u++) if (sc[u] >= 5) {
+    const sf = straightHigh(sm[u]);
+    if (sf) return 8 * CAT + sf * B5[0];
+    let v = 5 * CAT, k = 0;
+    for (let r = 14; r >= 2 && k < 5; r--) if (sm[u] & (1 << r)) v += r * B5[k++];
+    return v;
   }
-  const counts = {};
-  for (const x of r) counts[x] = (counts[x] || 0) + 1;
-  const groups = Object.entries(counts).map(([k, n]) => [n, +k]).sort((a, b) => b[0] - a[0] || b[1] - a[1]);
-  let cat, tb;
-  if (straightHigh && flush) { cat = 8; tb = [straightHigh]; }
-  else if (groups[0][0] === 4) { cat = 7; tb = [groups[0][1], groups[1][1]]; }
-  else if (groups[0][0] === 3 && groups[1][0] === 2) { cat = 6; tb = [groups[0][1], groups[1][1]]; }
-  else if (flush) { cat = 5; tb = r; }
-  else if (straightHigh) { cat = 4; tb = [straightHigh]; }
-  else if (groups[0][0] === 3) { cat = 3; tb = [groups[0][1], ...groups.slice(1).map((g) => g[1])]; }
-  else if (groups[0][0] === 2 && groups[1][0] === 2) { cat = 2; tb = [groups[0][1], groups[1][1], groups[2][1]]; }
-  else if (groups[0][0] === 2) { cat = 1; tb = [groups[0][1], ...groups.slice(1).map((g) => g[1])]; }
-  else { cat = 0; tb = r; }
-  let s = cat;
-  for (let i = 0; i < 5; i++) s = s * 15 + (tb[i] || 0);
-  return s;
+  let quad = 0, trip = 0, trip2 = 0, pair = 0, pair2 = 0;
+  for (let r = 14; r >= 2; r--) {
+    const n = cnt[r];
+    if (n === 4) quad = r;
+    else if (n === 3) { if (!trip) trip = r; else if (!trip2) trip2 = r; }
+    else if (n === 2) { if (!pair) pair = r; else if (!pair2) pair2 = r; }
+  }
+  // kickers fill the slots left in a five-card hand: quads 1, trips 2, two pair 1, pair 3, high card 5
+  const kick = (skip, k0, v, end) => { for (let r = 14, k = k0; r >= 2 && k < end; r--) if (cnt[r] && !skip.includes(r)) v += r * B5[k++]; return v; };
+  if (quad) return kick([quad], 1, 7 * CAT + quad * B5[0], 2);
+  if (trip && (trip2 || pair)) return 6 * CAT + trip * B5[0] + Math.max(trip2, pair) * B5[1];
+  const st = straightHigh(mask);
+  if (st) return 4 * CAT + st * B5[0];
+  if (trip) return kick([trip], 1, 3 * CAT + trip * B5[0], 3);
+  if (pair && pair2) return kick([pair, pair2], 2, 2 * CAT + pair * B5[0] + pair2 * B5[1], 3);
+  if (pair) return kick([pair], 1, CAT + pair * B5[0], 4);
+  return kick([], 0, 0, 5);
 }
 
 /** Best five of up to seven cards. */
 export function bestScore(cards) {
-  const n = cards.length;
-  if (n < 5) return -1;
-  let best = -1;
-  for (let a = 0; a < n - 4; a++) for (let b = a + 1; b < n - 3; b++) for (let c = b + 1; c < n - 2; c++)
-    for (let d = c + 1; d < n - 1; d++) for (let e = d + 1; e < n; e++) {
-      const s = score5([cards[a], cards[b], cards[c], cards[d], cards[e]]);
-      if (s > best) best = s;
-    }
-  return best;
+  return cards.length < 5 ? -1 : scoreInts(cards.map(cardInt));
 }
 
 export function handName(score) {
@@ -268,10 +280,37 @@ export function options(t, i) {
   return { toCall, canCheck: h.bet === p.bet, canRaise: !p.closed && maxTo > h.bet, minTo, maxTo, bet: h.bet === 0 };
 }
 
+/**
+ * How each player tends to play, kept per table: how often they bet or raise, how
+ * often they fold when bet into, and how often a big bet turned out to be a bluff
+ * when the cards were shown. Bots read it; it never reaches a screen.
+ */
+const statKey = (s) => (s.bot ? "bot:" + s.name : "p:" + s.id);
+export function statsOf(t, i) {
+  const s = t.seats[i], all = (t.stats ||= {}), k = s ? statKey(s) : "?";
+  return (all[k] ||= { acts: 0, aggr: 0, faced: 0, foldFaced: 0, shown: 0, bluffs: 0 });
+}
+/** The read on a player: share of their big bets that are bluffs, how aggressive, how often they fold to a bet. */
+export function readOn(t, i) {
+  const st = statsOf(t, i);
+  const aggr = (st.aggr + 2) / (st.acts + 8);                     // priors: ~25% aggressive
+  const foldTo = (st.foldFaced + 3) / (st.faced + 8);             // ~38% fold to a bet
+  const shownBluff = (st.bluffs + 1.2) / (st.shown + 8);          // ~15% of shown big bets were bluffs
+  const bluff = Math.min(0.7, Math.max(0.04, shownBluff + 0.35 * (aggr - 0.25)));
+  return { aggr, foldTo, bluff, seen: st.acts };
+}
+
 export function act(t, i, action, amount) {
   const o = options(t, i);
   if (!o) return { ok: false, error: "Not your turn" };
   const h = t.hand, p = h.p[i], s = t.seats[i], name = s.name;
+  const st = statsOf(t, i);
+  st.acts++;
+  if (o.toCall > 0) { st.faced++; if (action === "fold") st.foldFaced++; }
+  if (action === "raise" || (action === "allin" && o.maxTo > h.bet)) {
+    st.aggr++; p.raises = (p.raises || 0) + 1;
+    if (h.board.length >= 4) p.lateAggr = true;
+  }
   if (action === "fold") {
     p.folded = true; p.last = "fold";
     say(t, `${name} folds`); ev(t, { k: "act", seat: i, a: "fold" });
@@ -413,6 +452,11 @@ function finish(t) {
       for (const i of order) { giveTo(i, share + (odd > 0 ? 1 : 0)); if (odd > 0) odd--; }
       potsOut.push({ amount: pt.amount, winners: order, eligible: pt.eligible });
     }
+    for (const i of alive) if (h.p[i].lateAggr && t.seats[i]) {
+      const st = statsOf(t, i);
+      st.shown++;
+      if (handStrength(h.p[i].cards, h.board) < 0.45) st.bluffs++;
+    }
     for (const [i, n] of Object.entries(won)) say(t, `${t.seats[i].name} wins ${n} with ${reveal[i]?.name || "the best hand"}`);
     h.result = { pots: potsOut, won, reveal, folded: false };
   }
@@ -452,7 +496,7 @@ export function rebuy(t, i) {
 }
 
 // ------------------------------------------------------------------ bots
-function preflopStrength(c) {
+export function preflopStrength(c) {
   const [a, b] = c.map(rankOf).sort((x, y) => y - x), suited = suitOf(c[0]) === suitOf(c[1]);
   let s = a === 14 ? 10 : a === 13 ? 8 : a === 12 ? 7 : a === 11 ? 6 : a / 2;
   if (a === b) s = Math.max(5, s * 2);
@@ -463,44 +507,126 @@ function preflopStrength(c) {
   return Math.max(0, Math.min(1, s / 20));
 }
 
-function postflopStrength(cards, board) {
-  const sc = bestScore([...cards, ...board]), cat = Math.floor(sc / 15 ** 5);
+/** 0..1: how good these hole cards are on this board right now (made hand, plus draws). */
+export function handStrength(cards, board) {
+  if (!board.length) return preflopStrength(cards);
+  return strengthInts(cards.map(cardInt), board.map(cardInt));
+}
+function strengthInts(hole, board) {
+  const all = [...hole, ...board], score = board.length >= 3 ? scoreInts(all) : 0, cat = Math.floor(score / CAT);
   let s = [0.12, 0.42, 0.68, 0.78, 0.84, 0.88, 0.94, 0.98, 1][cat];
   if (cat === 1) {
-    const pairRank = Math.floor(sc / 15 ** 4) % 15, boardTop = Math.max(...board.map(rankOf));
-    s = pairRank >= boardTop ? 0.55 : pairRank > 8 ? 0.42 : 0.3;
+    const pr = Math.floor(score / B5[0]) % 15;
+    let top = 0;
+    for (const c of board) top = Math.max(top, c >> 2);
+    const onBoard = board.filter((c) => c >> 2 === pr).length === 2;   // the pair is all board: nothing of ours
+    s = onBoard ? 0.16 : pr >= top ? 0.55 : pr > 8 ? 0.4 : 0.3;
   }
   if (board.length < 5 && cat < 4) {
-    const all = [...cards, ...board], suits = {};
-    for (const c of all) suits[suitOf(c)] = (suits[suitOf(c)] || 0) + 1;
-    if (Math.max(...Object.values(suits)) === 4) s = Math.max(s, 0.46);
-    const rs = [...new Set(all.map(rankOf))].sort((x, y) => x - y);
-    for (let k = 0; k + 3 < rs.length; k++) if (rs[k + 3] - rs[k] === 3) s = Math.max(s, 0.4);
+    const suits = [0, 0, 0, 0];
+    let mask = 0;
+    for (const c of all) { suits[c & 3]++; mask |= 1 << (c >> 2); }
+    if (Math.max(...suits) === 4) s = Math.max(s, 0.46);
+    if (mask & (1 << 14)) mask |= 2;
+    for (let lo = 1; lo <= 11; lo++) if (((mask >> lo) & 15) === 15) s = Math.max(s, 0.42);
   }
   return s;
 }
 
-/** A simple but not silly opponent: hand strength against pot odds, with a little bluffing. */
-export function botDecide(t, i, rnd = Math.random) {
-  const o = options(t, i), h = t.hand, p = h.p[i], s = t.seats[i];
+const FULL = [...CARD_INT.values()];
+
+/**
+ * Chance of winning, by playing the hand out many times. Each opponent's cards are
+ * drawn from the hands they'd plausibly play the way they have: someone who has
+ * raised is mostly holding something, unless the read on them says they bluff a lot,
+ * in which case their range stays wide. That is what lets a bot call down a bluffer.
+ */
+export function equity(t, i, sims = 260, rnd = Math.random) {
+  const h = t.hand, mine = h.p[i].cards.map(cardInt), board = h.board.map(cardInt);
+  const opps = Object.keys(h.p).map(Number).filter((j) => j !== i && !h.p[j].folded);
+  if (!opps.length) return 1;
+  const used = new Set([...mine, ...board]), deck = FULL.filter((c) => !used.has(c));
+  const pot0 = pot(t);
+  const ranges = opps.map((j) => {
+    const p = h.p[j], r = readOn(t, j), raises = p.raises || 0;
+    if (!raises && (p.total || 0) <= t.cfg.bb) return null;                          // only the blind so far: any two cards
+    const sizeFactor = Math.min(1, (p.total || 0) / Math.max(1, pot0));               // bigger share of the pot = stronger
+    const need = raises ? Math.min(0.78, 0.36 + 0.1 * raises + 0.12 * sizeFactor) : 0.22;
+    return { need, loose: raises ? r.bluff : 0.35 };
+  });
+  let wins = 0;
+  const n = deck.length, d = deck.slice();
+  for (let k = 0; k < sims; k++) {
+    let top = n;
+    const draw = () => { const x = Math.floor(rnd() * top); const c = d[x]; d[x] = d[--top]; d[top] = c; return c; };
+    const hands = [];
+    for (let o = 0; o < opps.length; o++) {
+      const rg = ranges[o];
+      let a = draw(), b = draw();
+      // rejection sampling: retry hands that don't fit what they've done, a few times
+      for (let tries = 0; rg && tries < 4; tries++) {
+        const st = strengthInts([a, b], board);
+        if (st >= rg.need || rnd() < rg.loose + (1 - rg.loose) * Math.max(0, st / rg.need) ** 3) break;
+        top += 2; a = draw(); b = draw();
+      }
+      hands.push([a, b]);
+    }
+    const full = board.slice();
+    while (full.length < 5) full.push(draw());
+    const me = scoreInts([...mine, ...full]);
+    let best = -1, ties = 0;
+    for (const hd of hands) { const v = scoreInts([...hd, ...full]); if (v > best) { best = v; ties = 0; } else if (v === best) ties++; }
+    if (me > best) wins += 1; else if (me === best) wins += 1 / (ties + 2);
+  }
+  return wins / sims;
+}
+
+/**
+ * The bots: they estimate their real chance of winning against the hands their
+ * opponents are likely to hold, compare it with the price of calling, bet for value
+ * when ahead, bluff the players who fold too often, and call down the ones who bluff.
+ */
+export function botDecide(t, i, rnd = Math.random, opts = {}) {
+  const o = options(t, i), h = t.hand, s = t.seats[i];
   if (!o) return null;
-  const str = h.board.length ? postflopStrength(p.cards, h.board) : preflopStrength(p.cards);
-  const style = t.cfg.botStyle, shift = style === "wild" ? 0.12 : style === "careful" ? -0.08 : 0;
-  const potNow = pot(t), jitter = (rnd() - 0.5) * 0.12, v = str + jitter + shift;
-  const bluff = rnd() < (style === "wild" ? 0.2 : style === "careful" ? 0.02 : 0.07) && o.canRaise && h.board.length > 0;
+  const style = t.cfg.botStyle, wild = style === "wild", careful = style === "careful";
+  const opps = Object.keys(h.p).map(Number).filter((j) => j !== i && !h.p[j].folded);
+  const e = equity(t, i, opts.sims ?? (h.board.length ? 260 : 160), rnd);
+  const fair = 1 / (opps.length + 1), edge = (e - fair) / (1 - fair);   // 0 = average, 1 = sure thing
+  const potNow = pot(t), street = h.board.length;
   const sizeTo = (frac) => {
     const to = Math.round((h.bet + Math.max(h.minRaise, frac * (potNow + o.toCall))) / t.cfg.sb) * t.cfg.sb;
     return Math.max(o.minTo, Math.min(o.maxTo, to));
   };
+  const valueBet = () => {
+    const frac = edge > 0.7 ? 0.9 : edge > 0.45 ? 0.7 : 0.5;
+    const to = sizeTo(frac + (rnd() - 0.5) * 0.2);
+    return to >= o.maxTo ? { action: "allin" } : { action: "raise", amount: to };
+  };
+  // how likely the others are to fold to a bet, from what they've done so far
+  const foldTo = opps.reduce((a, j) => a * readOn(t, j).foldTo, 1);
+  const noise = (rnd() - 0.5) * 0.06;
+
   if (o.canCheck) {
-    if (o.canRaise && (v > 0.62 || bluff)) return { action: "raise", amount: sizeTo(v > 0.85 ? 0.75 : 0.5) };
+    if (o.canRaise && edge + noise > (careful ? 0.42 : wild ? 0.25 : 0.33)) return valueBet();
+    // bluff into players who fold a lot, mostly heads-up, more on later streets
+    const bluffRate = Math.max(0, foldTo - (careful ? 0.55 : 0.4)) * (wild ? 1.6 : 1) * (opps.length === 1 ? 1 : 0.4) * (street ? 1 : 0.3);
+    if (o.canRaise && street > 0 && rnd() < bluffRate) return { action: "raise", amount: sizeTo(0.6) };
+    // semi-bluff draws sometimes
+    if (o.canRaise && street > 0 && street < 5 && edge > -0.05 && e > 0.3 && rnd() < (wild ? 0.35 : 0.18)) return { action: "raise", amount: sizeTo(0.55) };
     return { action: "check" };
   }
+
+  // facing a bet: the price, a little implied value on early streets, and the style's caution
   const odds = o.toCall / (potNow + o.toCall);
-  const bigBet = o.toCall >= s.chips * 0.6;
-  if (o.canRaise && v > 0.8 && rnd() < 0.7) return { action: v > 0.95 ? "allin" : "raise", amount: sizeTo(0.75) };
-  if (bluff && o.toCall < potNow * 0.5) return { action: "raise", amount: sizeTo(0.6) };
-  if (v + 0.05 > odds * 1.15 + (bigBet ? 0.3 : 0)) return { action: "call" };
+  const implied = street > 0 && street < 5 && o.toCall < s.chips * 0.3 ? 0.03 : 0;
+  const margin = careful ? 0.05 : wild ? -0.02 : 0.02;
+  const committed = o.toCall >= s.chips * 0.5;                           // a call that is most of the stack
+  const need = odds + margin - implied + (committed ? 0.04 : 0);
+  if (o.canRaise && edge + noise > (careful ? 0.55 : wild ? 0.38 : 0.47)) return valueBet();
+  if (e + noise * 0.5 >= need) return { action: "call" };
+  // a re-raise bluff against someone who folds a lot (rare)
+  if (o.canRaise && street > 0 && opps.length === 1 && o.toCall < potNow * 0.6 && rnd() < Math.max(0, foldTo - 0.5) * (wild ? 0.6 : 0.25)) return { action: "raise", amount: sizeTo(0.9) };
   return { action: "fold" };
 }
 

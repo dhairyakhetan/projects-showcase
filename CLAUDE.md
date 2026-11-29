@@ -173,7 +173,18 @@ next.config.ts                experimental.globalNotFound + file tracing for /po
     config exists, because Durable Objects can't be declared from the dashboard editor.
     Only `https://dhairyakhetan.vercel.app` and `http://localhost` may open a socket.
   - `engine.js` is plain functions over a JSON table (blinds incl. heads-up, min-raise,
-    short all-ins that don't re-open betting, side pots, odd chips, bots). `worker.js`
+    short all-ins that don't re-open betting, side pots, odd chips, bots).
+  - **Bots** (`botDecide`, `equity`, `readOn` in `engine.js`, rewritten 29 Nov 2026 because he
+    wanted them to catch bluffs and be much harder). Each decision plays the hand out
+    ~260 times (160 preflop) with a fast integer evaluator (`scoreInts`, checked against a
+    brute-force one on 30,000 hands in the tests) to get a real chance of winning. Opponents'
+    cards in those run-outs are drawn from the hands they'd plausibly play the way they
+    have: a raiser is mostly strong, *unless* the table's record on them (`t.stats`: how
+    often they bet, fold to bets, and were shown bluffing after a late big bet) says they
+    bluff — then their range stays wide and the bot calls them down. Bots value-bet when
+    ahead, bluff players who fold too often, semi-bluff draws, and weigh the call against
+    pot odds. Measured in `npm run test:poker`: +0.5 big blinds/hand over the old bot, +14
+    against a pot-betting maniac; ~0.5 ms a decision. Bots never see anyone's cards. `worker.js`
     is the DO: the alarm drives bot moves, the 30 s turn timer (8 s if the player is
     offline; two missed turns sit them out) and the next deal. It never deals to an
     empty room, and deletes a table 30 min after the last person leaves.
