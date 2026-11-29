@@ -21,10 +21,10 @@ function mulberry32(a) {
 }
 const randInt = (n) => { const b = new Uint32Array(1), lim = Math.floor(0x100000000 / n) * n; do { crypto.getRandomValues(b); } while (b[0] >= lim); return b[0] % n; };
 
-/** A typed amount in dollars (100 to 100,000,000), or one of the old named stakes. Returns cents. */
+/** A typed amount in dollars (100 to 10,000,000), or one of the old named stakes. Returns cents. */
 export function startChips(stake) {
   const n = Math.floor(Number(stake));
-  if (Number.isFinite(n) && n >= 100 && n <= 100000000) return n * 100;
+  if (Number.isFinite(n) && n >= 100 && n <= 10000000) return n * 100;     // $10,000,000 is the most of anything
   return STAKES[stake] ?? STAKES.low;
 }
 
@@ -150,6 +150,7 @@ export function placeBet(t, role, amt) {
   const rules = new Rules(t.rules);
   if (!Number.isFinite(amt) || amt < rules.min_bet) return `The minimum bet is $${rules.min_bet / 100}`;
   if (amt > t.player.chips) return "You don't have that many chips";
+  if (amt > 1e9) return "The most you can bet is $10,000,000";
   t.bet = amt;
   return null;
 }

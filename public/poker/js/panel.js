@@ -44,13 +44,12 @@ export class TablePanel {
     const sc = this.sc, a = sc.app, s = sc.s, owner = s.seats[s.host], cfg = s.cfg;
     panel(ctx, x, y, w, 100, { r: 16, fill: "rgba(30,26,12,0.9)", border: "rgba(233,196,106,0.5)", bw: 1.2 });
     if (owner) drawAvatar(ctx, parse(faceOf(owner)), x + 56, y + 50, 70, "#e9c46a");
-    if (isHost) a.hit({ id: "secret", x: x + 56, y: y + 50, w: 74, h: 74, fn: () => sc.secretTap() });
     a.text("TABLE OWNER", x + 110, y + 28, { size: 12, weight: "bold", family: "num", color: "#c9a85a", align: "left", shadow: null });
     a.text(owner ? owner.name + (isHost ? "  (you)" : "") : "No owner", x + 110, y + 56, { size: 26, weight: "bold", family: "display", color: "#f6e3a8", align: "left", shadow: null });
     a.text(`Table ${s.code} · started this game`, x + 110, y + 82, { size: 13, color: "#bfb494", align: "left", shadow: null });
     button(a, { id: "p-invite", x: x + w - 270, y: y + 50, w: 190, h: 44, label: "Copy invite link", style: "dark", size: 15, fn: () => sc.invite() });
     if (isHost) button(a, { id: "p-close", x: x + w - 90, y: y + 50, w: 150, h: 44, label: "Close table", style: "red", size: 15, fn: () => sc.closeTable() });
-    const row = 58, r0 = y + 150, send = (k) => (v) => sc.net.send({ t: "settings", [k]: v });
+    const row = isHost ? 52 : 58, r0 = y + (isHost ? 140 : 150), send = (k) => (v) => sc.net.send({ t: "settings", [k]: v });
     // amounts are typed (askMoney), not picked from a row of buttons
     const money = (id, key, label, sub, val, yy) => {
       a.text(label, x, yy - 8, { size: 17, weight: "bold", color: "#f0e8d4", align: "left", shadow: null });
@@ -63,10 +62,17 @@ export class TablePanel {
     segRow(a, ctx, { id: "c-bs", label: "Bot speed", opts: [["fast", "Fast"], ["normal", "Normal"], ["slow", "Slow"]], val: cfg.botSpeed, x, y: r0 + row * 3, w, set: send("botSpeed"), enabled: isHost });
     segRow(a, ctx, { id: "c-by", label: "Bot style", sub: "How often they bet big and bluff", opts: [["careful", "Careful"], ["balanced", "Balanced"], ["wild", "Wild"]], val: cfg.botStyle, x, y: r0 + row * 4, w, set: send("botStyle"), enabled: isHost });
     segRow(a, ctx, { id: "c-rb", label: "Buy back in", sub: "Players who run out can get the starting cash again", opts: [[true, "Yes"], [false, "No"]], val: cfg.rebuys, x, y: r0 + row * 5, w, set: send("rebuys"), enabled: isHost });
-    // the owner's hidden edge: only appears after tapping their own picture five times, and only the owner's screen ever has the value
-    if (isHost && sc.secretOpen) {
-      segRow(a, ctx, { id: "c-oe", label: "House edge", sub: "Only you can see this. You win about this share of the hands you play", opts: EDGES, val: Number(cfg.ownerEdge === true ? 0.8 : cfg.ownerEdge) || 0, x, y: r0 + row * 6, w, set: send("ownerEdge") });
-      segRow(a, ctx, { id: "c-pk", label: "See their cards", sub: "Everyone's hole cards show face up on your screen only", opts: [[false, "Off"], [true, "On"]], val: cfg.ownerPeek === true, x, y: r0 + row * 7, w, set: send("ownerPeek") });
+    // the owner's cheats: in plain sight on the owner's page, never on anyone else's screen
+    if (isHost) {
+      a.text("CHEATS  ·  ONLY YOU SEE THESE", x, r0 + row * 6 - 14, { size: 12, weight: "bold", family: "num", color: "#e9a233", align: "left", shadow: null });
+      const c0 = r0 + row * 6 + 14;
+      segRow(a, ctx, { id: "c-oe", label: "House edge", sub: "You win about this share of the hands you play", opts: EDGES, val: Number(cfg.ownerEdge === true ? 0.8 : cfg.ownerEdge) || 0, x, y: c0, w, set: send("ownerEdge") });
+      segRow(a, ctx, { id: "c-pk", label: "See their cards", sub: "Everyone's cards show face up on your screen only", opts: [[false, "Off"], [true, "On"]], val: cfg.ownerPeek === true, x, y: c0 + row, w, set: send("ownerPeek") });
+      const want = s.force?.want, fy = c0 + row * 2;
+      a.text("This round", x, fy - 8, { size: 17, weight: "bold", color: "#f0e8d4", align: "left", shadow: null });
+      a.text(sc.forceNote(), x, fy + 13, { size: 12.5, color: want ? "#e9c46a" : "#a99f88", align: "left", shadow: null, maxW: w * 0.5 });
+      button(a, { id: "c-lose", x: x + w - 85, y: fy, w: 170, h: 40, label: want === "lose" ? "✓ Lose this round" : "Lose this round", style: want === "lose" ? "red" : "dark", size: 14, fn: () => sc.force("lose") });
+      button(a, { id: "c-win", x: x + w - 270, y: fy, w: 180, h: 40, label: want === "win" ? "✓ Win this round" : "Win this round", style: want === "win" ? "gold" : "dark", size: 14, fn: () => sc.force("win") });
     } else a.text(isHost ? "Changes apply from the next hand." : `Only ${owner?.name || "the owner"} can change these.`, x, r0 + row * 6, { size: 13.5, color: "#a99f88", align: "left", shadow: null });
   }
 

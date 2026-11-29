@@ -330,6 +330,82 @@ for (const [label, on] of [["off", false], ["on", true]]) {
   eq(E.view(t, 0).cfg.ownerEdge, 0.8, "the owner can");
   eq(E.setCfg(t, { ownerEdge: 0.5 }), false, "only the offered levels");
 }
+// ------------------------------------------------------------------ win / lose this round
+{
+  const callDown = (t, until) => { while (t.hand.phase !== "done" && !(until && until(t))) E.act(t, t.hand.cur, "call"); };
+  const cardsOk = (t) => { const h = t.hand, all = [...h.deck, ...h.board, ...Object.values(h.p).flatMap((p) => p.cards)]; return all.length === 52 - burned(h) && new Set(all).size === all.length; };
+  const burned = (h) => ({ 0: 0, 3: 1, 4: 2, 5: 3 })[h.board.length];
+  for (const want of ["win", "lose"]) for (const players of [2, 4, 6]) {
+    const rng = seeded(players * 97 + (want === "win" ? 3 : 5));
+    const t = E.newTable("FORCE");
+    for (let i = 0; i < players; i++) E.addPlayer(t, { id: "f" + i, name: "F" + i, bot: i > 0 });
+    t.host = 0; t.started = true;
+    let ok_ = 0, n_ = 0, late = 0;
+    for (let g = 0; g < 250; g++) {
+      for (const st of t.seats) if (st) st.chips = 2000;
+      E.cleanup(t);
+      // set before the deal, on the flop, or on the turn
+      const when = g % 3;
+      if (when === 0) eq(E.setForce(t, want, rng), true);
+      if (!E.startHand(t, rng)) break;
+      const people = () => JSON.stringify(Object.keys(t.hand.p).filter((i) => !t.seats[i].bot).map((i) => t.hand.p[i].cards));
+      const holes = people();
+      if (when) {
+        callDown(t, (x) => x.hand.board.length >= (when === 1 ? 3 : 4));
+        if (t.hand.phase === "done") continue;
+        E.setForce(t, want, rng);
+        // late in a hand there may be no card left that does it (one river card): then it waits a hand
+        if (!t.force.applied) { late++; eq(t.force.want, want, "kept for the next hand"); callDown(t); t.force = null; continue; }
+      }
+      if (t.force && !t.force.applied) { late++; callDown(t); t.force = null; continue; }   // no run-out does it at all
+      eq(people(), holes, "no person's hole cards change (bots' may)");
+      ok(cardsOk(t), "every card is still in play exactly once");
+      callDown(t);
+      n_++;
+      const w = t.hand.result.won, mineWon = (w[0] || 0) > 0, onlyMe = Object.keys(w).every((k) => +k === 0);
+      if (want === "win" ? mineWon && onlyMe : !mineWon) ok_++;
+      eq(t.force, null, "it lasts one round");
+    }
+    eq(ok_, n_, `${want} this round: ${ok_} of ${n_} hands at ${players} players`);
+    console.log(`  ${want} this round, ${players} players: ${ok_} of ${n_} done (${late} set on the turn too late for that hand)`);
+    ok(late <= 3, "almost never too late when the others are bots");
+  }
+  // cancelling, toggling, too late, and who knows
+  const t = table(["Own", "B", "C"]); t.host = 0;
+  E.setForce(t, "win"); eq(t.force.want, "win");
+  E.setForce(t, "lose"); eq(t.force, null, "win then lose cancel each other out");
+  E.setForce(t, "lose"); E.setForce(t, "lose"); eq(t.force, null, "the same one twice turns it off");
+  eq(E.setForce(t, "maybe"), false);
+  const rng = seeded(5);
+  E.startHand(t, rng);
+  callDown(t, (x) => x.hand.board.length === 5);
+  if (t.hand.phase !== "done") {
+    const deck = t.hand.deck.join();
+    E.setForce(t, "win", rng);
+    eq(t.force.applied, false, "the river is out: too late for this hand");
+    eq(t.hand.deck.join(), deck, "so nothing moves");
+    callDown(t);
+    eq(t.force?.want, "win", "it waits for the next hand");
+    E.cleanup(t); E.startHand(t, rng);
+    eq(t.force.applied, true, "and applies there");
+    E.setForce(t, "lose", rng);
+    eq(t.force, null, "cancelled mid-hand");
+    ok(cardsOk(t), "cancelling reshuffles the rest of the deck fairly, keeping every card");
+  }
+  E.setForce(t, "win");
+  const logBefore = t.log.length;
+  eq(t.log.length, logBefore, "never announced");
+  eq(E.view(t, 0).force?.want, "win", "the owner sees it");
+  eq(E.view(t, 1).force, undefined, "nobody else does");
+  eq(E.view(t, -1).force, undefined, "nor someone watching");
+}
+{
+  // a bot added from an empty seat sits there
+  const t = table(["A"]); t.host = 0;
+  eq(E.addPlayer(t, { id: "bot", name: "Bot X", bot: true, seat: 4 }), 4, "the seat that was tapped");
+  eq(E.addPlayer(t, { id: "bot", name: "Bot Y", bot: true, seat: 4 }), 1, "a taken seat falls back to the next free one");
+  eq(E.addPlayer(t, { id: "bot", name: "Bot Z", bot: true, seat: 9 }), 2, "a seat that doesn't exist too");
+}
 {
   // seeing everyone's cards: only the owner, only while it's on, never announced
   const t = table(["A", "B", "C"]); t.host = 0;

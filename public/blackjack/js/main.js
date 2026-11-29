@@ -94,7 +94,7 @@ app.playOnline = async ({ code } = {}) => {
   if (!role && create) return;
   if (!role) role = "any";
   if (create) {
-    const dollars = await askMoney(app, { label: "Starting chips for the player. The dealer is the house, so only the player has chips to lose.", value: lastStake() || 100000, min: 100, max: 100000000 });
+    const dollars = await askMoney(app, { label: "Starting chips for the player. The dealer is the house, so only the player has chips to lose.", value: lastStake() || 100000, min: 100, max: 10000000 });
     if (!dollars) return;
     stake = dollars; try { localStorage.setItem("bj-online-stake", String(dollars)); } catch { /* private mode */ }
   }

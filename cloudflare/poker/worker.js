@@ -109,6 +109,7 @@ export class Table extends DurableObject {
         break;
       }
       case "settings": changed = isHost && E.setCfg(t, m); break;
+      case "force": changed = isHost && E.setForce(t, m.want); break;
       case "avatar": {
         const av = E.cleanAvatar(m.v);
         if (av !== null && t.seats[seat] && !t.seats[seat].bot) t.seats[seat].avatar = av; else changed = false;
@@ -138,7 +139,7 @@ export class Table extends DurableObject {
         const names = ["Ada", "Blaise", "Cleo", "Dara", "Egon", "Faye", "Gus", "Hana"];
         const taken = new Set(t.seats.filter(Boolean).map((s) => s.name));
         const name = names.find((n) => !taken.has("Bot " + n)) || "Bot";
-        if (E.addPlayer(t, { id: "bot", name: "Bot " + name, bot: true }) < 0) { this.send(ws, { t: "error", msg: "The table is full" }); changed = false; }
+        if (E.addPlayer(t, { id: "bot", name: "Bot " + name, bot: true, seat: Number.isInteger(m.seat) ? m.seat : undefined }) < 0) { this.send(ws, { t: "error", msg: "The table is full" }); changed = false; }
         break;
       }
       case "kick": {

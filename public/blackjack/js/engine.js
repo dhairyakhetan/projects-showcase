@@ -57,10 +57,13 @@ export function fmtChip(cents) {
 /** "No limit": the whole balance can go on one hand. */
 export const NO_LIMIT = 1e13;
 
-/** Every chip there is, in cents: $1 $5 $25 $100 $500 $1K $5K, then $10K $50K $100K $500K $1M ... (x2, x5, x2, x5). */
+/** The most any amount can be, in cents ($10,000,000): the largest chip, the largest bet, anything typed. */
+export const MAX_AMOUNT = 1e9;
+/** Every chip there is, in cents: $1 $5 $25 $100 $500 $1K $5K, $10K $50K ... $1M $5M, and $10M at the top. */
 export const CHIP_LADDER = (() => {
   const l = [100, 500, 2500, 10000, 50000, 100000, 500000];
-  for (let m = 1e6; m <= 1e12; m *= 10) l.push(m, m * 5);
+  for (let m = 1e6; m < MAX_AMOUNT; m *= 10) l.push(m, m * 5);
+  l.push(MAX_AMOUNT);
   return l;
 })();
 export const CHIP_LADDER_DESC = [...CHIP_LADDER].reverse();
@@ -71,6 +74,7 @@ export function rackWindow(balanceCents) {
   const dollars = balanceCents / 100;
   let start = dollars <= 1000 ? 0 : 1;
   if (dollars > 100000) start = 1 + 2 * Math.ceil(Math.log10(dollars / 100000));
+  start = Math.min(start, CHIP_LADDER.length - 6);           // past $10M the rack stays topped by the $10M chip
   return CHIP_LADDER.slice(start, start + 6);
 }
 

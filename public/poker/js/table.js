@@ -20,7 +20,7 @@ const DESKTOP = {
   result: [800, 500], resultPill: 17, betPill: 14, potPill: 17, lineStep: 34,
   you: [640, 622, 15],
 };
-const DENOMS = [5000, 1000, 500, 100, 25, 5, 1];
+const DENOMS = [10000000, 5000000, 1000000, 500000, 100000, 50000, 10000, 5000, 1000, 500, 100, 25, 5, 1];
 
 const fmt = (n) => "$" + Math.round(n).toLocaleString("en-US");
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -87,12 +87,18 @@ export class TableScene {
       this.net.send(seated ? { t: "rename", name: this.wantName } : { t: "sit", name: this.wantName, avatar: id.avatar });
     } finally { this.naming = false; }
   }
-  /** Five quick taps on your own picture in Settings opens the owner's hidden options. */
-  secretTap() {
-    const t = now();
-    this.taps = (this.taps || []).filter((x) => t - x < 2500);
-    this.taps.push(t);
-    if (this.taps.length >= 5) { this.taps = []; this.secretOpen = !this.secretOpen; this.sound("pop", 0.7); this.app.invalidate(); }
+  /** Win / Lose this round: the same one again turns it off, the other one cancels both. */
+  force(want) {
+    const cur = this.s.force?.want;
+    this.net.send({ t: "force", want });
+    this.sound("click", 0.6);
+    this.app.toast(cur ? (cur === want ? "Turned off" : "Cancelled: this round plays out fairly") : want === "win" ? "You'll win this round" : "You'll lose this round", "info", 1.8);
+  }
+  /** What the owner's Settings say about it. */
+  forceNote() {
+    const f = this.s.force;
+    if (!f) return "Even mid-hand. Pressing the other one cancels both.";
+    return `${f.want === "win" ? "Win" : "Lose"} is on ${f.now ? "for this hand" : "for the next hand (too late for this one)"}`;
   }
   async editChips(i) {
     const p = this.s.seats[i];
@@ -547,7 +553,7 @@ export class TableScene {
     ctx.restore();
     const bw = L.phone ? 118 * f : 150, bh = L.phone ? 40 * f : 40, size = L.phone ? 14 * f : 15;
     if (s.you < 0 && !s.pending) button(a, { id: "sit" + i, x: X, y: Y, w: bw, h: bh, label: "Sit here", style: "gold", size, fn: () => this.net.send({ t: "sit", name: identity().name, avatar: identity().avatar }) });
-    else if (isHost) button(a, { id: "bot" + i, x: X, y: Y, w: L.phone ? 96 * f : 130, h: L.phone ? 36 * f : 36, label: "+ Bot", style: "ghost", size: L.phone ? 13 * f : 14, fn: () => this.net.send({ t: "bot" }) });
+    else if (isHost) button(a, { id: "bot" + i, x: X, y: Y, w: L.phone ? 96 * f : 130, h: L.phone ? 36 * f : 36, label: "+ Bot", style: "ghost", size: L.phone ? 13 * f : 14, fn: () => this.net.send({ t: "bot", seat: i }) });
     else a.text("Empty seat", X, Y, { size: 14 * z, color: "rgba(255,255,255,0.28)", shadow: null });
   }
 

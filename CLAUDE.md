@@ -156,12 +156,15 @@ next.config.ts                experimental.globalNotFound + file tracing for /po
     `core.js` never exceed the window and stack their buttons when they don't fit side by side.
     Check at 390×664 and 360×600.
   - **Amounts are typed** (`money.js`, both games; he asked for numbers instead of rows of amount
-    buttons). `askMoney(app, {label, value, min, max, extra})` opens a box where the number gets its
+    buttons). **$10,000,000 is the most of anything** (`MOST` in `money.js`, `MAX_AMOUNT` in
+    `engine.js`): typing past it stops there and says "$10,000,000 is the max amount", the largest
+    chip is $10M (the rack stays topped by it past that), a single bet can't exceed it, and both
+    servers refuse more. Poker draws chips up to $10M too (`DENOMS`). `askMoney(app, {label, value, min, max, extra})` opens a box where the number gets its
     commas as you type (10000000 → 10,000,000), with a log-scale slider underneath up to the max
     ("No limit" is an extra button for the max bet). Used for blackjack's minimum/maximum bet and
     fresh bankroll, online starting chips, and poker's starting cash on Create, the join request,
     Players → cash, and Settings → minimum bet / starting cash. Both servers take typed amounts:
-    blackjack `startChips()` ($100–$100M), poker `stakeCfg()` (min bet = 1% of the starting cash)
+    blackjack `startChips()` ($100–$10M), poker `stakeCfg()` (min bet = 1% of the starting cash)
     and `setCfg({bb, stack})`. Gotcha: the tap that opens the box ends with a click landing on it,
     so the backdrop only closes it when the press also started on the backdrop.
   - **No needless questions**: joining an online blackjack table never asks Dealer or Player (the
@@ -280,6 +283,8 @@ next.config.ts                experimental.globalNotFound + file tracing for /po
     empty room, and deletes a table 30 min after the last person leaves.
     `npm run test:poker` (evaluator, scripted side pots, and 6,000 bot hands checking
     chips are conserved) — run it after any engine edit.
+  - **"+ Bot" on an empty seat puts the bot in that seat** (`{t:"bot", seat}` → `addPlayer`'s
+    `p.seat`); "Add a bot" elsewhere takes the next free one.
   - **Bots never play on alone.** A new hand is only dealt while a human is seated,
     connected, not sitting out and has chips (`hasActiveHuman`); otherwise the table
     sits paused (`view.paused`) and the bar says so. A player who leaves mid-hand is
@@ -292,21 +297,24 @@ next.config.ts                experimental.globalNotFound + file tracing for /po
     owner can hand the table over, remove players, or close it. Display (felt, card
     back, four-colour deck, sound, volume, animation speed) is per person; the lobby's
     "Playing as …" button opens the same Avatar/Display pages (`ProfileScene`).
-  - **House edge — secret, by his choice** (`ownerEdge` 0 / 0.6 / 0.8 / 0.9 / 1, `rigForOwner`
-    in `engine.js`). He asked for it to be hidden ("it's my game, I want to rig it"), so:
-    nothing shows at the table, nothing goes in the log, and `view()` strips `ownerEdge`
-    from every screen but the owner's. The row only appears in Settings → Table after the
-    **owner taps their own picture five times** (again to hide it). How it works: the deck
-    is shuffled first so the board is known; if the owner would lose, they swap hole cards
-    with whoever would win, on a running tally since it was set (reset on change or new
-    owner). `npm run test:poker` measures 80.0% over 3,000 hands for an owner who plays every
-    hand (folding still loses). Keep it secret; don't add a badge back.
-    **See their cards** (`ownerPeek`, added 29 Nov 2026 at his request) sits in the same hidden
-    section: while it's on, `view()` sends the owner every other player's hole cards as
-    `seat.peek` (kept apart from `seat.cards`, so nothing treats them as shown), and
-    `drawHole` draws them face up, slightly see-through, on the owner's screen only. Nobody
-    else's view carries `peek` or the setting, and switching it is never logged; the tests
-    check all of that.
+  - **Cheats, on the owner's own Settings page** (29 Nov 2026: he first wanted them hidden behind
+    five taps on the owner's picture, then asked for them to be "normally visible in table owner's
+    settings"). They sit under "CHEATS · ONLY YOU SEE THESE" in Settings → Table for the owner, and
+    nowhere for anyone else: `view()` strips `ownerEdge`, `ownerPeek` and `force` from every
+    screen but the owner's, and none of them is ever logged.
+    - **House edge** (`ownerEdge` 0 / 0.6 / 0.8 / 0.9 / 1, `rigForOwner`): the deck is shuffled
+      first so the board is known; if the owner would lose, they swap hole cards with whoever would
+      win, on a running tally since it was set. `npm run test:poker` measures 80.0% over 3,000 hands.
+    - **See their cards** (`ownerPeek`): the owner's view gets everyone's hole cards as `seat.peek`
+      (apart from `seat.cards`), drawn face up and slightly see-through on their screen only.
+    - **Win this round / Lose this round** (`setForce`, `applyForce`; `{t:"force", want}`). Works
+      before or during a hand: it re-picks the community cards still to come (and, if that isn't
+      enough, the face-down cards of bots, which no person sees) so the owner ends best or beaten
+      at showdown. People's own cards are never touched mid-hand. The same button again turns it
+      off; pressing the other one cancels both, and a cancelled hand's remaining deck is reshuffled
+      so it plays out fairly. It lasts one round; if it's too late (the river is out, or the owner
+      isn't in the hand) it waits for the next. Folds still decide a hand first. Tested on 1,500
+      hands at 2/4/6 players, set before the deal, on the flop and on the turn: every one lands.
   - **Joining asks the owner.** Only whoever creates a table sits straight down. Anyone else
     (by link, code or "Sit here") becomes a request (`t.requests`, `worker.js request()`):
     they see "Asking <owner> to let you in…" with the owner's face, and the owner gets a

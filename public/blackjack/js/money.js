@@ -57,7 +57,10 @@ function friendly(n) {
  * Ask for an amount in whole dollars. Resolves to the number, or null if cancelled.
  * extra: buttons beside the slider ([label, value]) for values a number can't say, like "No limit".
  */
-export function askMoney(app, { label, value, min = 1, max = 10000000, extra = [] }) {
+export const MOST = 10000000;   // $10,000,000: the most of anything in either game
+
+export function askMoney(app, { label, value, min = 1, max = MOST, extra = [] }) {
+  max = Math.min(max, MOST);
   const el = build(), form = el.querySelector("form"), input = el.querySelector("#money-in"), range = el.querySelector("input[type=range]");
   const note = el.querySelector(".note"), quick = el.querySelector(".quick"), [lo, hi] = el.querySelectorAll(".ends span");
   el.querySelector("label").textContent = label;
@@ -68,11 +71,18 @@ export function askMoney(app, { label, value, min = 1, max = 10000000, extra = [
     const before = input.value, caretFromEnd = before.length - (input.selectionEnd ?? before.length);
     input.value = n === null ? "" : fmt(n);
     if (keepCaret) { const at = Math.max(0, input.value.length - caretFromEnd); input.setSelectionRange(at, at); }
-    note.textContent = n === null ? "" : n < min ? `At least $${fmt(min)}` : n > max ? `At most $${fmt(max)}` : "";
+    note.textContent = n === null ? "" : n < min ? `At least $${fmt(min)}` : "";
   };
+  // typing past the most stops at it, and says so
   input.oninput = () => {
-    const d = digits(input.value).slice(0, 12), n = d ? Number(d) : null;
-    show(n, true);
+    const d = digits(input.value).slice(0, 12);
+    let n = d ? Number(d) : null, capped = false;
+    if (n !== null && n > max) { n = max; capped = true; }
+    show(n, !capped);
+    if (capped) {
+      input.setSelectionRange(input.value.length, input.value.length);
+      note.textContent = max === MOST ? "$10,000,000 is the max amount" : `$${fmt(max)} is the most here`;
+    }
     if (n !== null) range.value = toPos(n);
   };
   range.oninput = () => { show(fromPos(Number(range.value)), false); };

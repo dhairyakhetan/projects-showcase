@@ -89,7 +89,6 @@ export function tableTab(u, sc, x, y, w, h, isHost) {
   const narrow = w < 420, hh = narrow ? 104 : 54;   // upright: the owner on one line, the buttons under it
   u.panel(x, y, w, hh, { r: 12, fill: "rgba(30,26,12,0.9)", border: "rgba(233,196,106,0.5)", bw: 1.2 });
   if (owner) u.avatar(parse(faceOf(owner)), x + 32, y + 27, 40, "#e9c46a");
-  if (isHost) u.hit({ id: "secret", x: x + 32, y: y + 27, w: 48, h: 48, fn: () => sc.secretTap() });
   u.text("TABLE OWNER", x + 62, y + 15, { size: 10.5, weight: "bold", family: "num", color: GOLD, align: "left", shadow: null });
   u.text((owner ? owner.name : "No owner") + (isHost ? " (you)" : ""), x + 62, y + 35, { size: 17, weight: "bold", family: "display", color: "#f6e3a8", align: "left", shadow: null, maxW: narrow ? w - 74 : w - 380 });
   if (narrow) {
@@ -112,12 +111,24 @@ export function tableTab(u, sc, x, y, w, h, isHost) {
     (c) => seg(u, { id: "c-bs", name: "Bot speed", opts: [["fast", "Fast"], ["normal", "Normal"], ["slow", "Slow"]], val: cfg.botSpeed, ...c, enabled: isHost, set: send("botSpeed") }),
     (c) => seg(u, { id: "c-by", name: "Bot style", opts: [["careful", "Careful"], ["balanced", "Balanced"], ["wild", "Wild"]], val: cfg.botStyle, ...c, enabled: isHost, set: send("botStyle") }),
   ];
-  if (isHost && sc.secretOpen) rows.push(
-    (c) => seg(u, { id: "c-oe", name: "House edge (only you see this)", opts: EDGES.map((v) => [v, v ? Math.round(v * 100) + "%" : "Off"]), val: edge, ...c, set: send("ownerEdge") }),
-    (c) => seg(u, { id: "c-pk", name: "See their cards (only you)", opts: [[false, "Off"], [true, "On"]], val: cfg.ownerPeek === true, ...c, set: send("ownerPeek") }),
-  );
   rows.forEach((r, i) => r(cell(i)));
-  const end = y0 + Math.ceil(rows.length / cols) * rh;
+  let end = y0 + Math.ceil(rows.length / cols) * rh;
+  // the owner's cheats, in plain sight on the owner's own page
+  if (isHost) {
+    u.text("CHEATS · ONLY YOU SEE THESE", x, end + 4, { size: 11, weight: "bold", family: "num", color: "#e9a233", align: "left", shadow: null });
+    const want = s.force?.want, c2 = [
+      (c) => seg(u, { id: "c-oe", name: "House edge", opts: EDGES.map((v) => [v, v ? Math.round(v * 100) + "%" : "Off"]), val: edge, ...c, set: send("ownerEdge") }),
+      (c) => seg(u, { id: "c-pk", name: "See their cards", opts: [[false, "Off"], [true, "On"]], val: cfg.ownerPeek === true, ...c, set: send("ownerPeek") }),
+    ];
+    const y1 = end + 30;
+    c2.forEach((r, i) => r({ x: x + (i % cols) * (cw + 20), y: y1 + Math.floor(i / cols) * rh, w: cw }));
+    const fy = y1 + Math.ceil(c2.length / cols) * rh, bw = (w - 10) / 2;
+    label(u, "THIS ROUND", x, fy);
+    u.button({ id: "c-win", x: x + bw / 2, y: fy + 26, w: bw, h: 40, label: want === "win" ? "✓ Win this round" : "Win this round", style: want === "win" ? "gold" : "dark", size: 13.5, fn: () => sc.force("win") });
+    u.button({ id: "c-lose", x: x + w - bw / 2, y: fy + 26, w: bw, h: 40, label: want === "lose" ? "✓ Lose this round" : "Lose this round", style: want === "lose" ? "red" : "dark", size: 13.5, fn: () => sc.force("lose") });
+    u.text(sc.forceNote(), x, fy + 60, { size: 11.5, color: want ? "#e9c46a" : "#a99f88", align: "left", shadow: null, maxW: w });
+    end = fy + 84;
+  }
   u.text(isHost ? "Changes apply from the next hand." : `Only ${owner?.name || "the owner"} can change these.`, x, end + 4, { size: 12, color: "#a99f88", align: "left", shadow: null });
   return end + 20 - y;
 }

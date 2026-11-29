@@ -188,7 +188,9 @@ export function hasActiveHuman(t, online) {
 
 export function addPlayer(t, p) {
   // a seat whose player left mid-hand is free again as soon as they've folded
-  const i = t.seats.findIndex((s) => !s || s.gone);
+  const free = (k) => !t.seats[k] || t.seats[k].gone;
+  // a bot added from an empty seat sits in that seat
+  const i = Number.isInteger(p.seat) && p.seat >= 0 && p.seat < SEATS && free(p.seat) ? p.seat : t.seats.findIndex((s, k) => free(k));
   if (i < 0) return -1;
   t.seats[i] = { id: p.id, token: p.token || null, name: p.name, avatar: p.bot ? "bot" : (cleanAvatar(p.avatar) ?? randomAvatar()), bot: !!p.bot, chips: cleanChips(p.chips) ?? t.cfg.stack, out: false, gone: false, missed: 0, buys: 1 };
   if (!p.bot && t.host < 0) t.host = i;
@@ -242,6 +244,7 @@ export function startHand(t, rng = cryptoInt) {
   for (let c = nextSeat(t, sb, inEl); c !== sb; c = nextSeat(t, c, inEl)) ring.push(c);
   for (let r = 0; r < 2; r++) for (const i of ring) h.p[i].cards.push(h.deck.pop());
   if (edgeOf(t) > 0) rigForOwner(t, h, rng);
+  if (t.force && !t.force.applied) applyForce(t, rng);
   commit(t, sb, t.cfg.sb); commit(t, bb, t.cfg.bb);
   h.p[sb].last = `paid ${h.p[sb].bet}`; h.p[bb].last = `paid ${h.p[bb].bet}`;
   h.bet = Math.max(h.p[sb].bet, h.p[bb].bet);
@@ -272,6 +275,81 @@ function rigForOwner(t, h, rng) {
     if (sc > top) { top = sc; best = i; }
   }
   if (best !== o) [h.p[o].cards, h.p[best].cards] = [h.p[best].cards, h.p[o].cards];
+}
+
+/**
+ * The owner's "Win this round" / "Lose this round". Hole cards are never touched once dealt (a
+ * player would see theirs change); instead the community cards still to come are re-picked from
+ * the rest of the deck so the owner ends up best (win) or beaten (lose) at showdown. Folds can
+ * still decide a hand first: nobody can be made to win a hand they folded, or lose one everyone
+ * else folded. Turning on the opposite of what's on cancels both, and a cancelled hand's
+ * remaining deck is reshuffled so the rest of it plays out fairly.
+ */
+export function setForce(t, want, rng = cryptoInt) {
+  if (want !== "win" && want !== "lose") return false;
+  const cur = t.force?.want;
+  if (cur) {
+    const h = t.hand;
+    if (t.force.applied && h && h.phase !== "done" && t.force.hand === h.n) shuffle(h.deck, rng);
+    t.force = null;
+    return true;                                      // the same one again turns it off; the other one cancels it
+  }
+  t.force = { want, applied: false, hand: null };
+  if (t.hand && t.hand.phase !== "done") applyForce(t, rng);
+  return true;
+}
+
+/** Positions in h.deck (popped from the end) of the community cards still to come. */
+function futureSlots(h) {
+  const n = h.deck.length, b = h.board.length;
+  return b === 0 ? [n - 2, n - 3, n - 4, n - 6, n - 8] : b === 3 ? [n - 2, n - 4] : b === 4 ? [n - 2] : [];
+}
+
+function forcedOk(h, o, want, board) {
+  const others = live(h).filter((i) => i !== o);
+  if (!others.length) return want === "win";
+  const mine = bestScore([...h.p[o].cards, ...board]), best = Math.max(...others.map((i) => bestScore([...h.p[i].cards, ...board])));
+  return want === "win" ? mine > best : best > mine;
+}
+
+function applyForce(t, rng) {
+  const h = t.hand, f = t.force, o = t.host;
+  if (!h || h.phase === "done" || !f) return;
+  if (o < 0 || !h.p[o]) return;                       // the owner isn't in this hand: wait for the next
+  if (h.p[o].folded) { if (f.want === "lose") { f.applied = true; f.hand = h.n; } return; }
+  const slots = futureSlots(h);
+  if (h.board.length + slots.length < 5) return;      // the river is out: too late, so the next hand
+  const natural = slots.map((k) => h.deck[k]);
+  if (forcedOk(h, o, f.want, [...h.board, ...natural])) { f.applied = true; f.hand = h.n; return; }
+  // first only the cards still to come; then bots' face-down cards too (no person ever sees those,
+  // so changing them is invisible). People's own cards are never touched.
+  const bots = live(h).filter((i) => i !== o && t.seats[i]?.bot);
+  for (const withBots of bots.length ? [false, true] : [false]) {
+    for (let tries = 0; tries < 12000; tries++) {
+      const need = slots.length + (withBots ? bots.length * 2 : 0), pick = new Set();
+      while (pick.size < need) pick.add(rng(h.deck.length));
+      const idx = [...pick], cards = idx.map((k) => h.deck[k]);
+      const board = [...h.board, ...cards.slice(0, slots.length)];
+      const saved = withBots ? bots.map((i) => h.p[i].cards) : [];
+      if (withBots) bots.forEach((i, j) => { h.p[i].cards = cards.slice(slots.length + j * 2, slots.length + j * 2 + 2); });
+      const good = forcedOk(h, o, f.want, board);
+      if (withBots) bots.forEach((i, j) => { h.p[i].cards = saved[j]; });
+      if (!good) continue;
+      // move the chosen board cards into their slots (swapping, so the deck keeps every card once)
+      cards.slice(0, slots.length).forEach((c, j) => {
+        const at = h.deck.indexOf(c), to = slots[j];
+        [h.deck[at], h.deck[to]] = [h.deck[to], h.deck[at]];
+      });
+      // and trade each bot's old cards for its new ones out of the rest of the deck
+      if (withBots) bots.forEach((i, j) => {
+        const fresh = cards.slice(slots.length + j * 2, slots.length + j * 2 + 2);
+        fresh.forEach((c, m) => { const at = h.deck.indexOf(c); h.deck[at] = h.p[i].cards[m]; });
+        h.p[i].cards = fresh;
+      });
+      f.applied = true; f.hand = h.n;
+      return;
+    }
+  }
 }
 
 const canAct = (h, i) => !!h.p[i] && !h.p[i].folded && !h.p[i].allin;
@@ -441,6 +519,7 @@ export function sidePots(h) {
 
 function finish(t) {
   const h = t.hand, alive = live(h), won = {}, reveal = {};
+  if (t.force?.applied && t.force.hand === h.n) t.force = null;     // one round only
   const potsOut = [];
   const giveTo = (i, n) => { won[i] = (won[i] || 0) + n; t.seats[i].chips += n; };
   if (alive.length === 1) {
@@ -649,7 +728,7 @@ export function botDecide(t, i, rnd = Math.random, opts = {}) {
 export function view(t, me, connected = []) {
   const h = t.hand, res = h?.result, owner = me >= 0 && me === t.host, peek = owner && t.cfg.ownerPeek === true;
   const out = {
-    v: t.v, code: t.code, cfg: owner ? t.cfg : { ...t.cfg, ownerEdge: undefined, ownerPeek: undefined }, host: t.host, paused: !!t.paused, you: me, started: t.started, button: t.button, log: t.log.slice(-6),
+    v: t.v, code: t.code, cfg: owner ? t.cfg : { ...t.cfg, ownerEdge: undefined, ownerPeek: undefined }, force: owner && t.force ? { want: t.force.want, now: !!t.force.applied } : undefined, host: t.host, paused: !!t.paused, you: me, started: t.started, button: t.button, log: t.log.slice(-6),
     seats: t.seats.map((s, i) => {
       if (!s || s.gone) return null;
       const p = h?.p[i], o = { name: s.name, avatar: s.avatar, chips: s.chips, bot: s.bot, out: s.out, connected: s.bot || connected.includes(i) };

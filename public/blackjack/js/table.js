@@ -2,7 +2,7 @@
 // the HUD. The felt, cards and chips live in the 1600x900 design space; the HUD
 // is laid out from the visible window so it stays balanced on any screen.
 import { ease, Cancelled, roundRect, panel, button } from "./core.js";
-import { Round, Shoe, Wallet, totalText, fmtMoney, chipBreakdown, rackWindow, CHIP_LADDER, CHIP_LADDER_DESC, NO_LIMIT } from "./engine.js";
+import { Round, Shoe, Wallet, totalText, fmtMoney, chipBreakdown, rackWindow, CHIP_LADDER, CHIP_LADDER_DESC, NO_LIMIT, MAX_AMOUNT } from "./engine.js";
 import { Strategy, explain, ACTION_LABEL } from "./strategy.js";
 import { Rig } from "./luck.js";
 
@@ -70,7 +70,7 @@ export class TableScene {
     });
   }
   setStatus(t) { this.status = t; this.app.invalidate(); }
-  get cap() { return Math.min(this.wallet.balance, this.rules.max_bet); }
+  get cap() { return Math.min(this.wallet.balance, this.rules.max_bet, MAX_AMOUNT); }
 
   // ------------------------------------------------------------ layout
   /**
