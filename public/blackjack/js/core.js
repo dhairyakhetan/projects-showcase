@@ -47,6 +47,13 @@ export class App {
 
   // ------------------------------------------------------------ geometry
   /** Visible area in design units. */
+  /** How much to grow touch controls: on a phone held sideways one design unit is
+   *  ~0.4 CSS px, so the 44-unit buttons laptops get would be ~18 px tall. */
+  get touchK() {
+    if (!this.touch) return 1;
+    const css = (this.S * (this.cssW || this.W)) / this.W;
+    return Math.max(1.3, Math.min(2.3, 0.92 / css));
+  }
   get view() { return [-this.ox / this.S, -this.oy / this.S, (this.W - this.ox) / this.S, (this.H - this.oy) / this.S]; }
 
   resize(cssW, cssH) {
@@ -68,6 +75,14 @@ export class App {
 
   // ------------------------------------------------------------ scenes
   setScene(SceneClass, opts = {}) {
+    // the old screen is kept as a picture and faded out over the new one
+    if (this.scene && this.W > 2) {
+      try {
+        const c = document.createElement("canvas"); c.width = this.W; c.height = this.H;
+        c.getContext("2d").drawImage(this.canvas, 0, 0);
+        this.fade = { c, t0: performance.now() };
+      } catch { this.fade = null; }
+    }
     if (this.scene) { this.scene.alive = false; this.scene.onDestroy?.(); this.tweens = this.tweens.filter((t) => t.owner !== this.scene); }
     this.closeModal();
     this.toasts = [];
@@ -267,7 +282,7 @@ export class App {
     const dimTo = this.modal ? 1 : 0;
     this.dim = (this.dim || 0) + (dimTo - (this.dim || 0)) * Math.min(1, dt * 12);
     if (Math.abs(this.dim - dimTo) < 0.01) this.dim = dimTo;
-    let active = this.tweens.length > 0 || this.toasts.length > 0 || this.keepAlive > 0 || !!this.modal || !!this.leaving?.length || this.dim !== dimTo;
+    let active = !!this.fade || this.tweens.length > 0 || this.toasts.length > 0 || this.keepAlive > 0 || !!this.modal || !!this.leaving?.length || this.dim !== dimTo;
     if (this.tweens.length) {
       const done = [];
       for (const tw of this.tweens) {
@@ -296,6 +311,16 @@ export class App {
     this.nextHits = [];
     this.locked = !!this.modal;
     try { this.scene?.draw(ctx); } catch (e) { console.error(e); }
+    if (this.fade) {
+      const t = (performance.now() - this.fade.t0) / 280;
+      if (t >= 1) this.fade = null;
+      else {
+        const e = 1 - (1 - t) ** 2, g = 1 + 0.04 * e;
+        ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1 - e;
+        ctx.drawImage(this.fade.c, (this.W - this.W * g) / 2, (this.H - this.H * g) / 2, this.W * g, this.H * g);
+        ctx.restore();
+      }
+    }
     // a drawing error in a popup or toast must not stop the frame from publishing its buttons
     try { this._drawModals(); } catch (e) { console.error(e); this._ghost = false; }
     try { this._drawToasts(); } catch (e) { console.error(e); }

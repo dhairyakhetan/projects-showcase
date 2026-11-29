@@ -153,6 +153,20 @@ next.config.ts                experimental.globalNotFound + file tracing for /po
     without a flash. The DOM text box (`#ask`) pops in the same way. Button shine is clipped to
     the pill (unclipped, its corners stuck out as little "ears"). **Play online asks Create /
     Join first, then Dealer / Player**, then starting chips for a new table.
+  - **Screens cross-fade** (`core.js setScene`): the old screen is kept as a picture and fades
+    (and grows slightly) over the new one for 280 ms, in both games. Settings tabs slide in;
+    poker's settings panel grows in and sinks out (`drawPanels` in poker `table.js`, `_ghost` so
+    a closing panel takes no taps).
+  - **Phones held sideways scale as one piece** (29 Nov 2026; he said "don't just increase the
+    size of buttons, the cards and other stuff should match"). `app.touchK` is how much to grow
+    touch controls (~2.3 on a phone, where a design unit is ~0.4 CSS px). Settings and Statistics
+    grow their text with their controls (rows stack the control under the label when it won't fit
+    beside it; both pages scroll with a finger), the menu grows the logo and the cards/chips group
+    with its buttons, and the offline **table zooms** (`TableScene.fit`: design y 118–890, so the
+    felt picture, cards and chips all grow ~20%) while its bar keeps the laptop's button-to-card
+    proportion (`k()` 1.35) and still clears the painted bet circle. The felt has the shoe,
+    discard tray and bet circle painted in, so on the table nothing is moved, only zoomed. Online
+    landscape is unchanged. Check at 844×390 and 667×375.
   - **Unlimited bet**: max bet can be "No limit" (up to the whole balance, HALF button).
     The chip rack is dynamic (`rackWindow` in `engine.js`): above $100k the $5 and $25 chips
     drop off and $10K / $50K appear on the right, and so on up; big chips are drawn

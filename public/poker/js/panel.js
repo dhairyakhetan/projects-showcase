@@ -40,7 +40,7 @@ export class TablePanel {
     else displayTab(a, ctx, x, y0, w, { rename: () => sc.rename() });
   }
 
-  close() { this.sc.panel = null; this.sc.app.invalidate(); }
+  close() { this.sc.closePanel(); }
 
   tableTab(ctx, x, y, w, isHost) {
     const sc = this.sc, a = sc.app, s = sc.s, owner = s.seats[s.host], cfg = s.cfg;

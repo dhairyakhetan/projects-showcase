@@ -525,10 +525,10 @@ export class OnlineScene extends TableScene {
     ctx.fillStyle = g; ctx.fillRect(h.vx0 - 20, h.barTop, h.vx1 - h.vx0 + 40, h.barH + 20);
     ctx.fillStyle = "rgba(233,196,106,0.6)"; ctx.fillRect(h.vx0 - 20, h.barTop, h.vx1 - h.vx0 + 40, 2);
 
-    const ty = 8 + 21 * k, rx = h.vx1 - 16 - 22 * k;
-    button(a, { id: "leave", x: h.vx0 + 16 + 59 * k, y: ty, w: 118 * k, h: 42 * k, label: "Leave", icon: "back", style: "ghost", size: 15 * k, iconSize: 18 * k, fn: () => this.run(() => this.onMenu()) });
-    button(a, { id: "sound", x: rx, y: ty, w: 44 * k, h: 42 * k, icon: st.muted ? "mute" : "sound", style: "ghost", iconSize: 22 * k, fn: () => a.toggleMute() });
-    if (s.free.length) button(a, { id: "invite", x: rx - 52 * k - 76 * k, y: ty, w: 152 * k, h: 42 * k, label: "Invite", icon: "plus", style: "ghost", size: 15 * k, iconSize: 18 * k, fn: () => this.copyInvite() });
+    const kt = Math.max(k, Math.min(a.touchK, 2.1)), ty = 8 + 21 * kt, rx = h.vx1 - 16 - 22 * kt;
+    button(a, { id: "leave", x: h.vx0 + 16 + 59 * kt, y: ty, w: 118 * kt, h: 42 * kt, label: "Leave", icon: "back", style: "ghost", size: 15 * kt, iconSize: 18 * kt, fn: () => this.run(() => this.onMenu()) });
+    button(a, { id: "sound", x: rx, y: ty, w: 44 * kt, h: 42 * kt, icon: st.muted ? "mute" : "sound", style: "ghost", iconSize: 22 * kt, fn: () => a.toggleMute() });
+    if (s.free.length) button(a, { id: "invite", x: rx - 52 * kt - 76 * kt, y: ty, w: 152 * kt, h: 42 * kt, label: "Invite", icon: "plus", style: "ghost", size: 15 * kt, iconSize: 18 * kt, fn: () => this.copyInvite() });
     if (!this.dealerView) a.text(this.rules.short(), 800, 70, { size: 11.5, family: "num", color: "#d9c99e" });
     const ms = Math.min(Math.max(k, 1), 1.5), my = 106 + (ms - 1) * 16;
     ctx.save(); ctx.translate(800, my); ctx.scale(ms, ms); ctx.translate(-800, -my);
@@ -536,7 +536,7 @@ export class OnlineScene extends TableScene {
     ctx.restore();
 
     // readouts, to the right of the leave button
-    const bx = Math.max(h.vx0 + 16 + 118 * k + 30, 235);
+    const bx = Math.max(h.vx0 + 16 + 118 * kt + 30, 235);
     const bal = this.dealerView ? (s.player?.chips ?? 0) : this.balShown;
     const betNow = this.hands.length ? this.hands.reduce((t, x) => t + (x.showStack === false ? 0 : x.bet), 0) : (this.dealerView ? s.bet : this.pending);
     const bt = bx + Math.max(150 * k, a.measure(fmtMoney(Math.round(bal)), { size: 26 * k, weight: "bold", family: "num" }) + 34);
@@ -610,7 +610,7 @@ export class OnlineScene extends TableScene {
 
   /** The table is empty: how to get the other person in. */
   drawWaiting(ctx) {
-    const a = this.app, s = this.s, k = a.touch ? 1.15 : 1, w = 640 * k, hh = 250 * k, y = 430;
+    const a = this.app, s = this.s, k = Math.min(Math.max(a.touch ? 1.15 : 1, a.touchK * 0.8), 1.7), w = 640 * k, hh = 250 * k, y = 430;
     panel(ctx, 800 - w / 2, y - hh / 2, w, hh, { r: 20, fill: "rgba(12,14,17,0.93)", border: "rgba(233,196,106,0.7)", shadow: true });
     const need = s.free[0] || "player";
     a.text(`Waiting for the ${need} to join`, 800, y - hh / 2 + 36 * k, { size: 22 * k, weight: "bold", family: "display", color: "#f2d07a" });

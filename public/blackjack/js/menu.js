@@ -66,11 +66,13 @@ export class MenuScene {
 
   draw(ctx) {
     if ((this.app.canvas.clientWidth || 1) < 700 && this.app.canvas.clientHeight > this.app.canvas.clientWidth) return this.drawUpright(ctx);
-    const a = this.app, st = a.store, [vx0, vy0, vx1, vy1] = a.view, k = a.touch ? 1.3 : 1;
+    const a = this.app, st = a.store, [vx0, vy0, vx1, vy1] = a.view;
+    // on a phone held sideways the buttons grow as far as the column of five still fits
+    const k = Math.min(a.touchK, (vy1 - 20 - 296 - 4 * 16) / (66 + 4 * 54)), big = k > 1.4;
     a.assets.background(ctx, a, "bg");
     // left column: logo, tagline, buttons — centred as a group on x = 470
-    const lx = 470, bob = (i) => Math.sin(this.t * 1.6 + i * 1.3) * 7;
-    a.assets.logo(ctx, lx, 178, 96);
+    const lx = big ? Math.max(390, vx0 + 60 + 180 * k) : 470, bob = (i) => Math.sin(this.t * 1.6 + i * 1.3) * 7;
+    a.assets.logo(ctx, lx, big ? 170 : 178, 96 * (big ? Math.min(k * 0.75, 1.3) : 1));
     const items = this.items();
     let y = 296;
     items.forEach((it, i) => {
@@ -80,8 +82,10 @@ export class MenuScene {
       if (this.focus === i && !a.touch) { ctx.strokeStyle = "rgba(255,244,200,0.9)"; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.roundRect(lx - 180 * k - 5, y - h / 2 - 5, 360 * k + 10, h + 10, h / 2 + 5); ctx.stroke(); }
       y += h / 2 + 16;
     });
-    // right column, centred on x = 1130 (mirrors the left one around the middle of the table)
-    const rx = 1130;
+    // right column, centred on x = 1130 (mirrors the left one around the middle of the table);
+    // on a phone the whole group grows with the buttons so cards and buttons stay in proportion
+    const rx = big ? Math.min(vx1 - 360, 1250) : 1130, g = big ? Math.min(k * 0.8, 1.45) : 1;
+    ctx.save(); ctx.translate(rx, 470); ctx.scale(g, g); ctx.translate(-rx, -470);
     a.assets.card(ctx, "AS", rx - 62, 330 + bob(0), { scale: 1.55, rot: 0.17 });
     a.assets.card(ctx, "KH", rx + 62, 324 + bob(1), { scale: 1.55, rot: -0.157 });
     [[50000, -90], [2500, 0], [10000, 92]].forEach(([denom, dx]) => a.assets.chip(ctx, denom, rx + dx, 520, 64));
@@ -89,6 +93,7 @@ export class MenuScene {
     panel(ctx, rx - pw / 2, 600 - ph / 2, pw, ph, { r: 27, fill: "rgba(12,12,16,0.87)", border: "rgba(233,196,106,0.8)" });
     a.text(`Balance  ${fmtMoney(st.bankroll)}`, rx, 601, { size: 21, weight: "bold", family: "num", color: "#f6e3a8" });
     a.text("Blackjack pays 3 to 2  ·  play money only, no real gambling", rx, 646, { size: 13, color: "#c9bda0" });
+    ctx.restore();
     if (!a.touch) a.text("F11 fullscreen  ·  M mute", vx1 - 30, vy1 - 22, { size: 11.5, color: "#8d8470", align: "right" });
     void vx0; void vy0;
   }

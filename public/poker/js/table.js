@@ -223,7 +223,7 @@ export class TableScene {
 
   onKey(k) {
     const s = this.s, o = s.hand?.opts, key = k.toLowerCase();
-    if (key === "escape") { if (this.panel) this.panel = null; else if (this.sizing) this.sizing = false; else this.leave(); return true; }
+    if (key === "escape") { if (this.panel) this.closePanel(); else if (this.sizing) this.sizing = false; else this.leave(); return true; }
     if (this.panel) return false;
     if (!o || s.hand.cur !== s.you) return false;
     if (key === "f") { this.act("fold"); return true; }
@@ -273,7 +273,7 @@ export class TableScene {
     if (L.phone) this.drawBarPhone(ctx, L); else this.drawBar(ctx, k, vx0, vx1, vy1);
     if (!this.panel && s.you >= 0 && s.you === s.host && s.requests?.length) this.drawRequest(L.phone ? ui(a) : designUi(a), L.phone);
     if (s.pending) this.drawWaitingForOwner(L.phone ? ui(a) : designUi(a), L.phone);
-    if (this.panel) this.panel.draw(ctx);
+    this.drawPanels(ctx);
     if (this.status !== "open") {
       const txt = this.status === "down" ? "Connection lost" : "Reconnecting ...";
       const x = (vx0 + vx1) / 2, y = vy0 + (L.phone ? 70 : 96 - vy0) * (L.phone ? L.f : 1), w = (L.phone ? 190 * L.f : 260), hh = L.phone ? 32 * L.f : 40;
@@ -338,7 +338,25 @@ export class TableScene {
     button(a, { id: "rules", x: vx1 - 16 - 172 * k - 12 - 160 * k - 12 - 22 * k, y: 40 * k, w: 44 * k, h: 40 * k, icon: "info", style: "ghost", iconSize: 18 * k, fn: () => this.openPanel("rules") });
   }
 
-  openPanel(tab = "table") { this.panel = new TablePanel(this, tab); this.app.invalidate(); }
+  openPanel(tab = "table") { this.panel = new TablePanel(this, tab); this.panel.t0 = performance.now(); this.panelOut = null; this.app.invalidate(); }
+  closePanel() { if (this.panel) this.panelOut = { p: this.panel, t0: performance.now() }; this.panel = null; this.app.invalidate(); }
+  /** The settings panel grows in and fades; a closed one sinks away for a moment and takes no taps. */
+  drawPanels(ctx) {
+    const a = this.app, now = performance.now();
+    const show = (p, e, ghost) => {
+      const [vx0, vy0, vx1, vy1] = a.view, cx = (vx0 + vx1) / 2, cy = (vy0 + vy1) / 2, g = 0.96 + 0.04 * e;
+      ctx.save(); ctx.globalAlpha = e;
+      ctx.translate(cx, cy + (1 - e) * 16); ctx.scale(g, g); ctx.translate(-cx, -cy);
+      if (ghost) a._ghost = true;
+      try { p.draw(ctx); } catch (err) { console.error(err); } finally { a._ghost = false; ctx.restore(); }
+      if (e < 1) a.invalidate();
+    };
+    if (this.panelOut) {
+      const t = (now - this.panelOut.t0) / 170;
+      if (t >= 1) this.panelOut = null; else show(this.panelOut.p, 1 - t * t, true);
+    }
+    if (this.panel) { const t = Math.min(1, (now - (this.panel.t0 ?? 0)) / 210); show(this.panel, 1 - (1 - t) ** 3, false); }
+  }
 
   drawTopPhone(L) {
     const a = this.app, u = ui(a), s = this.s, ctx = a.ctx, mono = a.store.settings.muted;

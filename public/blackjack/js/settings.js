@@ -121,11 +121,11 @@ export class SettingsScene {
     a.hit({ id, x: x + w / 2, y, w, h: h + 14 * k, fn: () => { a.sound.play("click", 0.5); set(!val); } });
   }
   slider(id, xr, y, val, set, k) {
-    const a = this.app, { ctx } = a, w = 280 * k, x = xr - w;
+    const a = this.app, { ctx } = a, w = 250 * k, x = xr - w;
     roundRect(ctx, x, y - 5 * k, w, 10 * k, 5 * k); ctx.fillStyle = "rgba(8,10,12,0.85)"; ctx.fill();
     roundRect(ctx, x, y - 5 * k, Math.max(10 * k, w * val), 10 * k, 5 * k); ctx.fillStyle = "#e9c46a"; ctx.fill();
     ctx.beginPath(); ctx.arc(x + w * val, y, 13 * k, 0, Math.PI * 2); ctx.fillStyle = "#f6f1e4"; ctx.fill(); ctx.strokeStyle = "rgba(0,0,0,0.5)"; ctx.stroke();
-    a.text(`${Math.round(val * 100)}%`, x - 36 * k, y, { size: 15 * k, weight: "bold", family: "num", color: "#f3e8cc", shadow: null });
+    a.text(`${Math.round(val * 100)}%`, x - 34 * k, y, { size: 15 * k, weight: "bold", family: "num", color: "#f3e8cc", shadow: null });
     const pick = (px) => set(Math.max(0, Math.min(1, (px - x) / w)));
     a.hit({ id, x: x + w / 2, y, w: w + 30 * k, h: 40 * k, press: (px) => pick(px), drag: (px) => pick(px), fn: () => a.sound.play("click", 0.4) });
   }
@@ -137,22 +137,35 @@ export class SettingsScene {
       ctx.beginPath(); ctx.arc(cx, y, d / 2, 0, Math.PI * 2); ctx.fillStyle = col; ctx.fill();
       ctx.lineWidth = on ? 3.5 : 1.5; ctx.strokeStyle = on ? "#f6e3a8" : "rgba(255,255,255,0.25)"; ctx.stroke();
       if (a.isHover(`${id}-${key}`) && !on) { ctx.beginPath(); ctx.arc(cx, y, d / 2 + 4, 0, Math.PI * 2); ctx.strokeStyle = "rgba(233,196,106,0.6)"; ctx.lineWidth = 2; ctx.stroke(); }
-      a.hit({ id: `${id}-${key}`, x: cx, y, w: d + 8, h: d + 16, fn: () => { a.sound.play("click", 0.5); set(key); } });
+      a.hit({ id: `${id}-${key}`, x: cx, y, w: d + 8 * k, h: d + 16 * k, fn: () => { a.sound.play("click", 0.5); set(key); } });
       x += d + gap;
     }
   }
 
   // ------------------------------------------------------------ drawing
+  ctrlSize(row, k) {
+    const a = this.app;
+    if (row.seg) return [row.seg.opts.reduce((t, [, l]) => t + a.measure(l, { size: 14 * k, weight: "bold" }) + 30 * k, 8 * k), 36 * k];
+    if (row.tog) return [58 * k, 30 * k];
+    if (row.slider) return [316 * k, 30 * k];
+    if (row.swatches) { const n = Object.keys(row.swatches.map).length; return [n * 34 * k + (n - 1) * 14 * k, 34 * k]; }
+    if (row.btn) return [160 * k, 42 * k];
+    return [0, 0];
+  }
+
   draw(ctx) {
-    const a = this.app, k = a.touch ? 1.3 : 1, [vx0, vy0, vx1, vy1] = a.view;
+    const a = this.app, k = a.touchK, [vx0, vy0, vx1, vy1] = a.view;
+    // text grows with the controls on a phone; on a laptop or tablet it stays as designed
+    const tk = k > 1.6 ? k * 0.92 : Math.min(k, 1.2);
     a.assets.background(ctx, a, "bg");
     ctx.fillStyle = "rgba(0,0,0,0.4)"; ctx.fillRect(vx0, vy0, vx1 - vx0, vy1 - vy0);
     pageHeader(a, "Settings", this.back, k);
 
     // tab column
-    const tw = 215 * Math.min(k, 1.1), tx = Math.max(vx0 + 24 + tw / 2, 150), th = 44 * k;
+    const tw = 215 * Math.min(k, 1.6), tx = k > 1.6 ? vx0 + 16 + tw / 2 : Math.max(vx0 + 24 + tw / 2, 150), th = 44 * k, top = 110 + th / 2 + (k > 1.6 ? 6 : 40);
+    const tgap = Math.min(12 * k, (vy1 - 30 - top - th / 2 - TABS.length * th) / (TABS.length - 1));
     TABS.forEach(([id, label, icon], i) => {
-      button(a, { id: "tab-" + id, x: tx, y: 150 + i * (th + 12), w: tw, h: th, label, icon, size: 15 * k, iconSize: 17 * k, style: this.tab === id ? "gold" : "ghost", fn: () => { this.tab = id; this.scroll = 0; a.invalidate(); } });
+      button(a, { id: "tab-" + id, x: tx, y: top + i * (th + tgap), w: tw, h: th, label, icon, size: 15 * k, iconSize: 17 * k, style: this.tab === id ? "gold" : "ghost", fn: () => { if (this.tab !== id) { this.tab = id; this.scroll = 0; this.swap = performance.now(); } a.invalidate(); } });
     });
 
     // content panel
@@ -164,39 +177,73 @@ export class SettingsScene {
 
     ctx.save();
     ctx.beginPath(); ctx.rect(px0, py0 + 4, px1 - px0, py1 - py0 - 8); ctx.clip();
-    let y = py0 + 18 - this.scroll;
-    const pw = px1 - px0;
+    // a new tab slides up into place
+    const t = this.swap === undefined ? 1 : Math.min(1, (performance.now() - this.swap) / 220), e = 1 - (1 - t) ** 3;
+    if (t < 1) { ctx.globalAlpha = e; a.invalidate(); }
+    const y0 = py0 + 18 - this.scroll + (1 - e) * 24;
+    let y = y0;
+    const pw = px1 - px0, pad = 30 * Math.min(k, 1.3);
     // presets above the rules
     if (this.tab === "rules") {
-      a.text("PRESET TABLES", px0 + 30, y + 10, { size: 12.5, weight: "bold", color: "#c9a85a", align: "left", family: "num", shadow: null });
-      const ids = Object.keys(PRESETS), cur = this.s.preset, bw = (pw - 60 - (ids.length - 1) * 12) / ids.length;
-      ids.forEach((id, i) => button(a, { id: "pre-" + id, x: px0 + 30 + bw / 2 + i * (bw + 12), y: y + 50 * Math.min(k, 1.1), w: bw, h: 42 * k, label: PRESETS[id][0], style: cur === id ? "gold" : "dark", size: 14.5 * Math.min(k, 1.15), fn: () => this.applyPreset(id) }));
+      a.text("PRESET TABLES", px0 + pad, y + 10 * tk, { size: 12.5 * tk, weight: "bold", color: "#c9a85a", align: "left", family: "num", shadow: null });
+      y += 26 * tk;
+      const ids = Object.keys(PRESETS), cur = this.s.preset, size = 14.5 * (k > 1.6 ? k * 0.92 : Math.min(k, 1.15)), bh = 42 * k;
+      const need = Math.max(...ids.map((id) => a.measure(PRESETS[id][0], { size, weight: "bold" }))) + 36 * k;
+      const per = Math.max(1, Math.min(ids.length, Math.floor((pw - 2 * pad + 12) / (need + 12)))), lines = Math.ceil(ids.length / per);
+      const bw = (pw - 2 * pad - (per - 1) * 12) / per;
+      ids.forEach((id, i) => button(a, { id: "pre-" + id, x: px0 + pad + bw / 2 + (i % per) * (bw + 12), y: y + bh / 2 + Math.floor(i / per) * (bh + 12), w: bw, h: bh, label: PRESETS[id][0], style: cur === id ? "gold" : "dark", size, fn: () => this.applyPreset(id) }));
+      y += lines * (bh + 12) + 4;
       const desc = cur !== "custom" && PRESETS[cur] ? PRESETS[cur][1] : "Custom rules: " + this.app.store.rules().short();
-      a.text(desc, px0 + 30, y + 50 * Math.min(k, 1.1) + 42 * k, { size: 13.5, color: "#d9cfb4", align: "left", shadow: null, maxW: pw - 60 });
-      y += 50 * Math.min(k, 1.1) + 42 * k + 34;
+      y += a.paragraph(desc, px0 + pad, y, pw - 2 * pad, { size: 13.5 * (k > 1.6 ? tk : 1), color: "#d9cfb4", align: "left" }) + 20 * tk;
     }
     const rows = this.rows(), cols = !a.touch && this.tab === "rules" && pw > 900 ? 2 : 1, rh = 56 * k;
-    const colW = (pw - 60) / cols;
+    const colW = (pw - 2 * pad) / cols, ls = 17 * tk, ss = 12.5 * (k > 1.6 ? k * 0.9 : Math.min(k, 1.15)), gap = 28 * k;
+    let rowTop = y, rowH = 0;
     rows.forEach((row, i) => {
-      const col = cols === 2 ? i % 2 : 0, r = cols === 2 ? Math.floor(i / 2) : i;
-      const xl = px0 + 30 + col * colW, xr = xl + colW - (cols === 2 && col === 0 ? 40 : 0), ry = y + r * rh + rh / 2;
-      if (ry + rh < py0 || ry - rh > py1) return;
-      if (row.label) a.text(row.label, xl, ry - (row.sub ? 9 : 0), { size: 17 * Math.min(k, 1.2), weight: "bold", color: "#f3e8cc", align: "left", shadow: null });
-      if (row.sub) a.text(row.sub, xl, ry + 13 * Math.min(k, 1.2), { size: 12.5 * Math.min(k, 1.15), color: "#a99f88", align: "left", shadow: null, maxW: colW - 330 * k });
-      if (row.seg) this.seg(`${this.tab}-${row.seg.id}`, xr, ry, row.seg.opts, row.seg.val, row.seg.set, k);
-      else if (row.tog) this.toggle(`${this.tab}-${row.tog.id}`, xr, ry, row.tog.val, row.tog.set, k);
-      else if (row.slider) this.slider(`${this.tab}-${row.slider.id}`, xr, ry, row.slider.val, row.slider.set, k);
-      else if (row.swatches) this.swatches(`${this.tab}-${row.swatches.id}`, xr, ry, row.swatches.map, row.swatches.val, row.swatches.set, k);
-      else if (row.btn) button(a, { id: `${this.tab}-${row.label}`, x: xr - 80 * k, y: ry, w: 160 * k, h: 42 * k, label: row.btn.label, icon: row.btn.icon, style: row.btn.style || "dark", size: 15 * k, fn: row.btn.fn });
+      const col = cols === 2 ? i % 2 : 0;
+      if (col === 0) { rowTop += rowH; rowH = 0; }
+      const xl = px0 + pad + col * colW, w = colW - (cols === 2 && col === 0 ? 40 : 0), xr = xl + w;
+      const [cw, ch] = this.ctrlSize(row, k), lw = a.measure(row.label, { size: ls, weight: "bold" });
+      // label beside its control when both fit, otherwise the control goes underneath
+      const side = lw + gap + cw <= w && (!row.sub || w - cw - gap > 220 * tk);
+      const textW = side ? w - cw - gap : w;
+      const draw = (yy) => {
+        let h = 0;
+        if (row.label) { a.text(row.label, xl, yy + ls * 0.6, { size: ls, weight: "bold", color: "#f3e8cc", align: "left", shadow: null }); h += ls * 1.3; }
+        if (row.sub) h += a.paragraph(row.sub, xl, yy + h, textW, { size: ss, color: "#a99f88", align: "left" });
+        return h;
+      };
+      const measureText = () => (row.label ? ls * 1.3 : 0) + (row.sub ? this.lines(row.sub, textW, ss) * ss * 1.35 : 0);
+      const tH = measureText(), h = side ? Math.max(rh, tH + 22 * k) : tH + ch + 34 * k;
+      rowH = Math.max(rowH, h);
+      if (rowTop + h < py0 - 20 || rowTop > py1 + 20) return;
+      let cy, cx;
+      if (side) { draw(rowTop + (h - tH) / 2); cy = rowTop + h / 2; cx = xr; }
+      else { draw(rowTop + 12 * k); cy = rowTop + 12 * k + tH + 8 * k + ch / 2; cx = xl + cw; }
+      if (row.seg) this.seg(`${this.tab}-${row.seg.id}`, cx, cy, row.seg.opts, row.seg.val, row.seg.set, k);
+      else if (row.tog) this.toggle(`${this.tab}-${row.tog.id}`, cx, cy, row.tog.val, row.tog.set, k);
+      else if (row.slider) this.slider(`${this.tab}-${row.slider.id}`, cx, cy, row.slider.val, row.slider.set, k);
+      else if (row.swatches) this.swatches(`${this.tab}-${row.swatches.id}`, cx, cy, row.swatches.map, row.swatches.val, row.swatches.set, k);
+      else if (row.btn) button(a, { id: `${this.tab}-${row.label}`, x: cx - cw / 2, y: cy, w: cw, h: ch, label: row.btn.label, icon: row.btn.icon, style: row.btn.style || "dark", size: 15 * k, fn: row.btn.fn });
+      // a hairline between rows
+      ctx.fillStyle = "rgba(233,196,106,0.08)"; ctx.fillRect(xl, rowTop + h - 1, w, 1);
     });
-    const n = Math.ceil(rows.length / cols);
-    this.contentH = y + n * rh - (py0 + 18 - this.scroll) + (this.tab === "rules" ? 50 * Math.min(k, 1.1) + 42 * k + 34 : 0) + 24;
+    this.contentH = rowTop + rowH - y0 + 24;
     ctx.restore();
     // a thin scroll indicator when the content is taller than the panel
     if (this.contentH > this.viewH) {
+      this.scroll = Math.min(this.scroll, this.contentH - this.viewH);
       const f = this.viewH / this.contentH, bh = (py1 - py0 - 30) * f, by = py0 + 15 + ((py1 - py0 - 30) - bh) * (this.scroll / (this.contentH - this.viewH));
       roundRect(ctx, px1 - 10, by, 4, bh, 2); ctx.fillStyle = "rgba(233,196,106,0.5)"; ctx.fill();
+    } else this.scroll = 0;
+  }
+  lines(str, width, size) {
+    let n = 1, cur = "";
+    for (const w of str.split(" ")) {
+      const t = cur ? cur + " " + w : w;
+      if (cur && this.app.measure(t, { size }) > width) { n++; cur = w; } else cur = t;
     }
+    return n;
   }
 }
 void Rules;

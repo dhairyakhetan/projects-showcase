@@ -69,9 +69,21 @@ export class TableScene {
   get cap() { return Math.min(this.wallet.balance, this.rules.max_bet); }
 
   // ------------------------------------------------------------ layout
+  /**
+   * A phone held sideways: zoom onto the band of the table that matters (the dealer's cards
+   * down to the bet circle), so the cards, chips and felt grow along with the buttons instead
+   * of sitting small between them. The felt picture moves with it; nothing is re-laid out.
+   */
+  fit(W, H, cssW, cssH) {
+    this.cropped = this.app.touch && cssH < 520 && cssW > cssH;
+    if (!this.cropped) return null;
+    const y0 = 118, y1 = 890, S = Math.min(H / (y1 - y0), W / 1640);
+    return { S, ox: W / 2 - 800 * S, oy: H / 2 - ((y0 + y1) / 2) * S };
+  }
   k() {
     const [vx0, , vx1] = this.app.view;
-    return Math.max(1, Math.min(this.app.touch ? 1.5 : 1.25, (vx1 - vx0 - 30) / 1076));
+    // zoomed in on a phone, the bar keeps the laptop's proportion to the cards (and still clears the bet circle)
+    return Math.max(1, Math.min(this.cropped ? 1.35 : this.app.touch ? 1.5 : 1.25, (vx1 - vx0 - 30) / 1076));
   }
   hud() {
     const [vx0, vy0, vx1, vy1] = this.app.view, k = this.k(), barH = 70 * k + 26;
@@ -514,6 +526,11 @@ export class TableScene {
   draw(ctx) {
     const a = this.app, s = a.store.settings;
     a.assets.felt(ctx, a, s.felt, this.feltLines());
+    if (this.cropped) {   // zoomed in, the painted shoe sits behind the top buttons: shade that strip (under the cards)
+      const [vx0, vy0, vx1] = a.view, g = ctx.createLinearGradient(0, vy0, 0, vy0 + 140);
+      g.addColorStop(0, "rgba(3,8,5,0.78)"); g.addColorStop(0.55, "rgba(3,8,5,0.45)"); g.addColorStop(1, "rgba(3,8,5,0)");
+      ctx.fillStyle = g; ctx.fillRect(vx0 - 10, vy0 - 10, vx1 - vx0 + 20, 150);
+    }
     this.drawDiscard(ctx);
     if (!this.hands.length && this.pending) this.drawStack(ctx, this.pending, 800, this.geo.betY, true);
     const centers = this.hands.length ? this.handCenters() : [];
@@ -616,25 +633,31 @@ export class TableScene {
     ctx.fillStyle = "rgba(233,196,106,0.6)"; ctx.fillRect(h.vx0 - 20, h.barTop, h.vx1 - h.vx0 + 40, 2);
 
     // status line: left of the bet circle so it never sits on the chips
+    // a phone held sideways: the top buttons and the status line grow toward real-pixel sizes
+    const kt = Math.max(k, Math.min(a.touchK, this.cropped ? 1.55 : 1.8)), ks = kt > 1.6 ? kt * 0.85 : Math.min(k, 1.3), top = this.cropped ? h.vy0 : 0;
     const sx = Math.max(h.vx0 + 20 + 0, 430);
-    a.text(this.status, sx, h.barTop - 19 * Math.min(k, 1.3), { size: 15.5 * Math.min(k, 1.3), color: "#f3e6c6" });
+    a.text(this.status, sx, h.barTop - 13 * ks, { size: 15.5 * ks, color: "#f3e6c6", maxW: 2 * (800 - 70 - sx) });
 
     // top bar
-    const ty = 8 + 21 * k, canNav = betting;
-    button(a, { id: "menu", x: h.vx0 + 16 + 59 * k, y: ty, w: 118 * k, h: 42 * k, label: "Menu", icon: "menu", style: "ghost", size: 15 * k, iconSize: 18 * k, fn: () => this.run(() => this.onMenu()) });
-    const rx = h.vx1 - 16 - 22 * k;
-    button(a, { id: "sound", x: rx, y: ty, w: 44 * k, h: 42 * k, icon: st.muted ? "mute" : "sound", style: "ghost", iconSize: 22 * k, fn: () => a.toggleMute() });
-    button(a, { id: "settings", x: rx - 52 * k, y: ty, w: 44 * k, h: 42 * k, icon: "gear", style: "ghost", iconSize: 22 * k, enabled: canNav, disabledTip: "Available between hands", fn: () => this.go("settings") });
-    button(a, { id: "stats", x: rx - 104 * k, y: ty, w: 44 * k, h: 42 * k, icon: "stats", style: "ghost", iconSize: 20 * k, enabled: canNav, disabledTip: "Available between hands", fn: () => this.go("stats") });
-    a.text(this.rules.short(), 800, 70, { size: 11.5, family: "num", color: "#d9c99e" });
-    if (typeof st.win_rate === "number") a.text(`WIN RATE ${Math.round(st.win_rate * 100)}%`, 800, 90, { size: 11.5, weight: "bold", family: "num", color: "#e9c46a" });
+    const ty = top + 8 + 21 * kt, canNav = betting;
+    // the discard tray is painted on the felt at x ≈ 95; on a narrow phone the Menu button shrinks to its icon to clear it
+    const mw = this.cropped && h.vx0 + 16 + 118 * kt > 92 ? 52 * kt : 118 * kt;
+    button(a, { id: "menu", x: h.vx0 + 16 + mw / 2, y: ty, w: mw, h: 42 * kt, label: mw > 60 * kt ? "Menu" : undefined, icon: "menu", style: "ghost", size: 15 * kt, iconSize: 18 * kt, fn: () => this.run(() => this.onMenu()) });
+    const rx = h.vx1 - 16 - 22 * kt;
+    button(a, { id: "sound", x: rx, y: ty, w: 44 * kt, h: 42 * kt, icon: st.muted ? "mute" : "sound", style: "ghost", iconSize: 22 * kt, fn: () => a.toggleMute() });
+    button(a, { id: "settings", x: rx - 52 * kt, y: ty, w: 44 * kt, h: 42 * kt, icon: "gear", style: "ghost", iconSize: 22 * kt, enabled: canNav, disabledTip: "Available between hands", fn: () => this.go("settings") });
+    button(a, { id: "stats", x: rx - 104 * kt, y: ty, w: 44 * kt, h: 42 * kt, icon: "stats", style: "ghost", iconSize: 20 * kt, enabled: canNav, disabledTip: "Available between hands", fn: () => this.go("stats") });
     // balance and bet, to the right of the discard tray
-    const bx = Math.max(h.vx0 + 16 + 118 * k + 30, 235);
+    const bx = Math.max(h.vx0 + 16 + mw + 30, 235);
+    // the rules sit under the chip tray; zoomed in on a phone they go under the balance instead
+    const kr = this.cropped ? 1.45 : 1, rx0 = this.cropped ? bx : 800, ry = this.cropped ? top + 14 + 52 * k : 66, al = this.cropped ? "left" : "center";
+    a.text(this.rules.short(), rx0, ry + 4 * kr, { size: 11.5 * kr, family: "num", color: "#d9c99e", align: al });
+    if (typeof st.win_rate === "number") a.text(`WIN RATE ${Math.round(st.win_rate * 100)}%`, rx0, ry + 4 + 20 * kr, { size: 11.5 * kr, weight: "bold", family: "num", color: "#e9c46a", align: al });
     const bt = bx + Math.max(150 * k, a.measure(fmtMoney(Math.round(this.balShown)), { size: 26 * k, weight: "bold", family: "num" }) + 34);
-    a.text("BALANCE", bx, 14 + 7 * k, { size: 12 * k, weight: "bold", color: "#c9a85a", align: "left", shadow: null });
-    a.text(fmtMoney(Math.round(this.balShown)), bx, 14 + 28 * k, { size: 26 * k, weight: "bold", family: "num", color: "#f6ecd2", align: "left" });
-    a.text("BET", bt, 14 + 7 * k, { size: 12 * k, weight: "bold", color: "#c9a85a", align: "left", shadow: null });
-    a.text(fmtMoney(this.hands.length ? this.hands.reduce((t, x) => t + (x.showStack === false ? 0 : x.bet), 0) : this.pending), bt, 14 + 28 * k, { size: 26 * k, weight: "bold", family: "num", color: "#f6ecd2", align: "left" });
+    a.text("BALANCE", bx, top + 14 + 7 * k, { size: 12 * k, weight: "bold", color: "#c9a85a", align: "left", shadow: null });
+    a.text(fmtMoney(Math.round(this.balShown)), bx, top + 14 + 28 * k, { size: 26 * k, weight: "bold", family: "num", color: "#f6ecd2", align: "left" });
+    a.text("BET", bt, top + 14 + 7 * k, { size: 12 * k, weight: "bold", color: "#c9a85a", align: "left", shadow: null });
+    a.text(fmtMoney(this.hands.length ? this.hands.reduce((t, x) => t + (x.showStack === false ? 0 : x.bet), 0) : this.pending), bt, top + 14 + 28 * k, { size: 26 * k, weight: "bold", family: "num", color: "#f6ecd2", align: "left" });
 
     if (betting) this.drawBetRow(ctx, h);
     if (player) this.drawActionRow(ctx, h);
