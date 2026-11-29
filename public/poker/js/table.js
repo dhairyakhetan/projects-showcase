@@ -3,6 +3,7 @@
 // sit at the bottom.
 import { roundRect, panel, button, ease } from "/blackjack/js/core.js";
 import { identity, saveIdentity } from "./net.js";
+import { shareLink } from "/blackjack/js/share.js";
 import { drawAvatar, parse, faceOf } from "./avatar.js";
 import { TablePanel } from "./panel.js";
 import { isPhone, ui, designUi } from "./ui.js";
@@ -216,11 +217,10 @@ export class TableScene {
     return h.bet + frac * (potNow + o.toCall);
   }
   invite() {
-    const url = `${location.origin}/poker?table=${this.s.code}`;
-    const done = () => { this.copied = now(); this.app.toast("Invite link copied", "good", 1.6); };
-    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(url).then(done, () => this.app.toast(url, "info", 6));
-    else this.app.toast(url, "info", 6);
+    shareLink(this.app, { url: `${location.origin}/poker?table=${this.s.code}`, code: this.s.code, game: "Poker" });
+    this.copied = now();
   }
+
   onKey(k) {
     const s = this.s, o = s.hand?.opts, key = k.toLowerCase();
     if (key === "escape") { if (this.panel) this.panel = null; else if (this.sizing) this.sizing = false; else this.leave(); return true; }

@@ -167,6 +167,12 @@ next.config.ts                experimental.globalNotFound + file tracing for /po
     resets `_ghost` in a `finally`, and popup/toast drawing can't stop a frame publishing its
     buttons. Test flows with **real clicks/taps** (`page.mouse.click` / `touchscreen.tap` at
     the button's screen position), not by calling `hits[].fn()` — that skipped this bug.
+  - **Updates reach phones at once** (`blackjack-sw.js`): the page, `/blackjack/js/` and the
+    manifest are network-first (cache only when offline); only artwork and sounds are served
+    from the cache. Stale-while-revalidate on the code once kept phones on the frozen build for
+    a reload or two. `main.js` reloads once when a newer worker takes over an open page (never
+    mid-hand). **Invites** go through `share.js` (both games): the phone's share sheet, else the
+    clipboard, else the link in the `#ask` box, selected, to copy by hand.
   - **Drawing** is one `<canvas>` in a 1600×900 design space (`core.js`: letterboxed
     with the felt filling the rest, one transform, so resize/rotate just work).
     Input is immediate-mode: every frame, buttons call `button()`/`app.hit()`, and

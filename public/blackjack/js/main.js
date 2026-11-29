@@ -41,6 +41,7 @@ app.ask = ({ label, value = "", max = 14, upper = false }) => new Promise((resol
   const box = $("ask"), input = $("aski"), form = $("askf");
   $("askl").textContent = label; input.maxLength = max; input.value = value;
   input.style.textTransform = upper ? "uppercase" : "none";
+  input.style.fontSize = String(value).length > 16 ? "14px" : "";   // a whole link fits
   box.hidden = false; app.locked = true;
   setTimeout(() => { input.focus(); input.select(); }, 30);
   const done = (v) => { box.hidden = true; form.onsubmit = null; $("askx").onclick = null; box.onkeydown = null; canvas.focus(); resolve(v); };
@@ -168,7 +169,16 @@ $("skip").addEventListener("click", open);
 const ticker = setInterval(() => { app.invalidate(); if (Object.keys(assets.img).length >= 12) clearInterval(ticker); }, 250);
 
 function registerWorker() {
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/blackjack-sw.js", { scope: "/blackjack" }).catch(() => {});
+  if (!("serviceWorker" in navigator)) return;
+  // a newer version taking over a page that was already running from the old one: reload once onto it
+  const hadOne = !!navigator.serviceWorker.controller;
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hadOne || reloaded) return;
+    reloaded = true;
+    if (!(app.scene?.name === "online" || app.scene?.name === "table")) location.reload();    // never in the middle of a hand
+  });
+  navigator.serviceWorker.register("/blackjack-sw.js", { scope: "/blackjack" }).catch(() => {});
 }
 
 // ------------------------------------------------------------------ top bar controls

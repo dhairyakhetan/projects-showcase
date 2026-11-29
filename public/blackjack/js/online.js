@@ -12,6 +12,7 @@ import { TableScene, GEO, RESULT } from "./table.js";
 import { Card, Rules, fmtMoney, totalText } from "./engine.js";
 import { Strategy, ACTION_LABEL, explain } from "./strategy.js";
 import { rememberTable } from "./net.js";
+import { shareLink } from "./share.js";
 
 const DEALER_GEO = { dealerY: 695, playerY: 310, betY: 172, shoe: [204, 762], discard: [1440, 768], s: -1 };
 // Upright on a phone: the middle of the table, zoomed in, with real-pixel bands above and below it.
@@ -269,8 +270,7 @@ export class OnlineScene extends TableScene {
   }
 
   copyInvite() {
-    const url = `${location.origin}/blackjack?table=${this.s.room}`;
-    (navigator.clipboard?.writeText(url) || Promise.reject()).then(() => this.app.toast("Invite link copied", "good", 1.6), () => this.app.toast(`Table code: ${this.s.room}`, "info", 4));
+    shareLink(this.app, { url: `${location.origin}/blackjack?table=${this.s.room}`, code: this.s.room, game: "Blackjack" });
   }
 
   async onMenu() {

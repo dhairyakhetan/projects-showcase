@@ -1,7 +1,7 @@
 // Keeps the Blackjack page, code and artwork on the device, so the second visit
 // (and the home-screen app) starts from cache and works offline. It only ever
 // touches /blackjack.
-const CACHE = "bj-v8";
+const CACHE = "bj-v9";
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => {
@@ -40,7 +40,9 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin === self.location.origin) {
-    if (url.pathname === "/blackjack") event.respondWith(networkFirst(request));
+    // the page and the code always come fresh when there's a connection (a cached copy once kept
+    // phones on a broken build); artwork and sounds rarely change, so they're served from the cache
+    if (url.pathname === "/blackjack" || url.pathname.startsWith("/blackjack/js/") || url.pathname.endsWith(".webmanifest")) event.respondWith(networkFirst(request));
     else if (url.pathname.startsWith("/blackjack/")) event.respondWith(staleWhileRevalidate(request));
   }
 });

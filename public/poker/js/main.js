@@ -44,6 +44,7 @@ app.ask = ({ label, value = "", max = 14, upper = false }) => new Promise((resol
   const box = $("ask"), input = $("aski"), form = $("askf");
   $("askl").textContent = label; input.maxLength = max; input.value = value;
   input.style.textTransform = upper ? "uppercase" : "none";
+  input.style.fontSize = String(value).length > 16 ? "14px" : "";   // a whole link fits
   box.hidden = false; app.locked = true;
   setTimeout(() => { input.focus(); input.select(); }, 30);
   const done = (v) => { box.hidden = true; form.onsubmit = null; $("askx").onclick = null; box.onkeydown = null; canvas.focus(); resolve(v); };
