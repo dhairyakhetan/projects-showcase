@@ -396,11 +396,15 @@ next.config.ts                experimental.globalNotFound + file tracing for /po
     toward ones that can all be placed. **Rigged** plays normally, then from a random set between
     the 5th and 8th (counted from when it was picked) deals only the big awkward pieces, choosing the
     set that fits worst — a greedy bot loses within 1–3 sets of the turn. **Satisfying** deals the
-    pieces that finish the most lines and, if what's left can't go anywhere, swaps it for what fits,
-    so you can't lose (300-move bot runs never ended). The table shows the mode under the combo
-    when it isn't Normal.
+    pieces that finish the most lines, but only a set that *can't strand you*: `cantStrand` tries
+    every order and every spot you could put them and checks the rest still fit (falls back to
+    smaller pieces, then three singles, which can never strand). **Pieces never change once dealt**
+    — he asked for that on 2 Dec 2026; the old version swapped stuck pieces. A random-move player
+    went 3,750 moves without getting stuck; a deal takes ~4 ms. Mode changes apply from the next
+    set. The table shows the mode under the combo when it isn't Normal.
   - **Pause** (the ‖ button or Escape): Resume, Restart, Options, Quit. Options: mode, music, sounds,
-    background (Night/Plum/Forest/Dark) and block colours (Bright/Pastel/Neon/Ocean). Grid cells hold
+    background (Night/Plum/Forest/Dark) and block colours (Bright/Pastel/Neon/Ocean); **Dark + Neon is
+    the default** (his call), also in the CSS tokens, manifest, icons and preview. Grid cells hold
     a colour *number*, so changing the palette recolours a game in progress. Music and sounds are
     synthesised (Web Audio, created on the first tap); music only plays on the game screen.
   - **Laptop and phone**: upright screens stack board over pieces; anything wider than 5:4 puts the
@@ -408,8 +412,12 @@ next.config.ts                experimental.globalNotFound + file tracing for /po
     390×664, 844×390 and 360×600. On touch the dragged piece rides above the finger.
   - **Offline**: `public/blockgame-sw.js` (scope `/blockgame`) caches the page and icons,
     network-first, so updates land at once and it still opens with no connection; bump `CACHE` if an
-    icon changes. `public/blockgame/` holds the manifest and icons (installable). Settings, best score
-    and the game in progress are in `localStorage` (`blocks-settings`, `blocks-best`, `blocks-game`).
+    icon changes. `public/blockgame/` holds the manifest and icons (installable). **Only the best
+    score is stored** (`localStorage["blocks-best"]`, his rule); settings and the game in progress
+    last for the visit, and the old `blocks-settings` / `blocks-game` keys are deleted on load.
+  - **iPhone press-and-hold** does nothing on the page: everything is `user-select: none` with no
+    touch callout, and `touchstart` is default-prevented except on buttons, links and the options
+    card (so taps and its scroll still work); `contextmenu` and `selectstart` are blocked too.
   - Link preview: `src/app/blockgame/og.png/route.tsx`, a board drawn in the game's colours.
   - Test with Playwright: `window.BLOCKS` exposes `grid`, `pieces`, `place(i, [r, c])` and
     `setSetting(key, value)`.

@@ -1,7 +1,7 @@
 // Keeps /blockgame on the device so it opens and plays offline. The page is one
 // self-contained file: it's fetched fresh when there's a connection (so updates
 // land at once) and the saved copy is used when there isn't.
-const CACHE = "blocks-v1";
+const CACHE = "blocks-v2";
 const FILES = ["/blockgame", "/blockgame/manifest.webmanifest", "/blockgame/icon-192.png", "/blockgame/icon-512.png", "/blockgame/apple-touch-icon.png", "/favicon.svg"];
 
 self.addEventListener("install", (event) => {

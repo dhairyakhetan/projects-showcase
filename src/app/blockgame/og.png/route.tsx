@@ -15,7 +15,7 @@ const C = {
   accent: "#c8f55a",
   dot: "#262a20",
 };
-const BLOCK = ["", "#29b6f6", "#e040fb", "#ffca28", "#66bb6a", "#ff7043", "#ef5350", "#7c83ff"];
+const BLOCK = ["", "#00e5ff", "#ff2bd6", "#fff200", "#39ff14", "#ff8a00", "#ff1744", "#9d6bff"];
 
 // A game in progress: row 5 lit up, about to clear.
 const BOARD = [
@@ -96,7 +96,7 @@ export async function GET() {
               flexDirection: "column",
               alignItems: "center",
               padding: 22,
-              backgroundImage: "linear-gradient(#6f78d6, #2b2f6b)",
+              backgroundImage: "linear-gradient(#2c2c33, #0c0c0f)",
               border: `2px solid ${C.accent}`,
               boxShadow: "0 24px 60px rgba(0,0,0,0.6)",
             }}
@@ -108,17 +108,17 @@ export async function GET() {
                 gap: GAP,
                 padding: 6,
                 borderRadius: 10,
-                backgroundColor: "#1b1f4a",
-                boxShadow: "0 0 0 3px #3e4596",
+                backgroundColor: "#141418",
+                boxShadow: "0 0 0 3px #34343c",
               }}
             >
               {BOARD.map((row, r) => (
                 <div key={r} style={{ display: "flex", gap: GAP }}>
                   {[...row].map((k, c) =>
                     k === "0" ? (
-                      <div key={c} style={{ width: CELL, height: CELL, borderRadius: 4, backgroundColor: "#232858" }} />
+                      <div key={c} style={{ width: CELL, height: CELL, borderRadius: 4, backgroundColor: "#202026" }} />
                     ) : (
-                      <Block key={c} color={k === "8" ? "#7be35a" : BLOCK[+k]} size={CELL} />
+                      <Block key={c} color={k === "8" ? "#39ff14" : BLOCK[+k]} size={CELL} />
                     ),
                   )}
                 </div>

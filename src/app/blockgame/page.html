@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Blocks | Dhairya Khetan</title>
 <meta name="description" content="Drop blocks on an 8×8 board and clear rows and columns. Plays offline.">
-<meta name="theme-color" content="#2b2f6b">
+<meta name="theme-color" content="#0c0c0f">
 <link rel="canonical" href="https://dhairyakhetan.vercel.app/blockgame">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="manifest" href="/blockgame/manifest.webmanifest">
@@ -28,13 +28,13 @@
 <meta name="twitter:image" content="https://dhairyakhetan.vercel.app/blockgame/og.png">
 <style>
   :root {
-    --bg1: #6f78d6; --bg2: #4d54b0; --bg3: #2b2f6b; --board: #1b1f4a; --cellbg: #232858; --rim: #3e4596;
+    --bg1: #2c2c33; --bg2: #1b1b20; --bg3: #0c0c0f; --board: #141418; --cellbg: #202026; --rim: #34343c;
     /* phones and other upright screens: board on top, pieces underneath */
     --b: min(92vw, calc((100dvh - 170px) / 1.42), 460px);
     --cell: calc(var(--b) / 8);
     --font: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   }
-  * { box-sizing: border-box; }
+  * { box-sizing: border-box; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   html, body {
     margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none;
     font-family: var(--font); color: #fff; touch-action: none; user-select: none;
@@ -283,11 +283,9 @@ const store = {
   del(k) { try { localStorage.removeItem(k); } catch {} },
 };
 
-const settings = Object.assign({ mode: "normal", music: "on", sound: "on", theme: "night", palette: "bright" },
-  (() => { try { return JSON.parse(store.get("blocks-settings")) || {}; } catch { return {}; } })());
-if (!MODES[settings.mode]) settings.mode = "normal";
-if (!THEMES[settings.theme]) settings.theme = "night";
-if (!PALETTES[settings.palette]) settings.palette = "bright";
+// Only the best score is stored on the device; settings and the game in progress last for the visit.
+const settings = { mode: "normal", music: "on", sound: "on", theme: "dark", palette: "neon" };
+store.del("blocks-settings"); store.del("blocks-game");
 
 // A grid cell is null (empty) or a colour number 1–7 into the current palette.
 let grid, pieces, score, combo, sinceClear, over, startBest, dealt, rigAt;
@@ -387,16 +385,59 @@ function bestPieceFor(g) {
   top.sort((a, b) => b.v - a.v);
   return top[Math.random() * Math.min(3, top.length) | 0];
 }
-function dealSatisfying(count = 3, g = grid) {
+function greedySet(g) {
   const set = [];
-  for (let i = 0; i < count; i++) {
+  for (let i = 0; i < 3; i++) {
     const b = bestPieceFor(g);
     if (!b) break;
     set.push(piece(b.s));
     g = b.h;
   }
-  while (set.length < count) set.push(piece(SHAPES[0]));
-  return set;
+  return set.length === 3 ? set : null;
+}
+
+// Pieces never change once they're dealt, so Satisfying only deals a set that can't strand you:
+// whichever piece you place, wherever, in whatever order, the ones left still fit somewhere.
+// Checked on a flat 0/1 board, every order and spot (a few thousand boards, tens of ms).
+function flatGrid(g) { const f = new Uint8Array(N * N); g.forEach((row, r) => row.forEach((v, c) => { if (v) f[r * N + c] = 1; })); return f; }
+function fitsF(f, cells, r, c) {
+  for (const [dr, dc] of cells) { const rr = r + dr, cc = c + dc; if (rr >= N || cc >= N || f[rr * N + cc]) return false; }
+  return true;
+}
+function anyF(f, cells) { for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (fitsF(f, cells, r, c)) return true; return false; }
+function putF(f, cells, r, c) {
+  const h = f.slice();
+  for (const [dr, dc] of cells) h[(r + dr) * N + c + dc] = 1;
+  const full = [];
+  for (let i = 0; i < N; i++) {
+    let row = 1, col = 1;
+    for (let j = 0; j < N; j++) { row &= h[i * N + j]; col &= h[j * N + i]; }
+    if (row) for (let j = 0; j < N; j++) full.push(i * N + j);
+    if (col) for (let j = 0; j < N; j++) full.push(j * N + i);
+  }
+  for (const k of full) h[k] = 0;
+  return h;
+}
+function cantStrand(f, set) {
+  if (!set.every(p => anyF(f, p.cells))) return false;
+  if (set.length <= 1) return true;
+  for (let i = 0; i < set.length; i++) {
+    const rest = set.filter((_, j) => j !== i);
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++)
+      if (fitsF(f, set[i].cells, r, c) && !cantStrand(putF(f, set[i].cells, r, c), rest)) return false;
+  }
+  return true;
+}
+const SMALL = SHAPES.filter(s => s.cells.length <= 3);
+function dealSatisfying() {
+  const f = flatGrid(grid), t0 = performance.now();
+  for (let t = 0; t < 40 && performance.now() - t0 < 150; t++) {
+    // First the sets that finish lines; then, on a crowded board, smaller and smaller pieces.
+    const set = t < 6 ? greedySet(grid) : [0, 1, 2].map(() => piece(t < 20 ? randomShape() : SMALL[Math.random() * SMALL.length | 0]));
+    if (set && cantStrand(f, set)) return set;
+  }
+  // Three single blocks can never strand you: a board can't fill up without clearing a line.
+  return [0, 1, 2].map(() => piece(SHAPES[0]));
 }
 function deal() {
   dealt += 1;
@@ -588,17 +629,10 @@ function place(i, [r, c]) {
   bump();
   if (score > best) { best = score; store.set("blocks-best", best); }
 
-  let fresh = false;
-  if (pieces.every(x => !x)) { pieces = deal(); fresh = true; }
-  // Satisfying never lets you get stuck: whatever's left that can't go anywhere is swapped for what fits.
-  if (settings.mode === "satisfying" && !pieces.some(x => x && fitsAnywhere(grid, x.cells))) {
-    const left = pieces.map((x, k) => x ? k : -1).filter(k => k >= 0);
-    dealSatisfying(left.length).forEach((x, j) => { pieces[left[j]] = x; });
-    fresh = true;
-  }
+  const fresh = pieces.every(x => !x);
+  if (fresh) pieces = deal();
   drawTray(fresh);
   drawScore();
-  save();
   if (!pieces.some(x => x && fitsAnywhere(grid, x.cells))) gameOver();
 }
 function popCell(r, c, k) {
@@ -615,24 +649,8 @@ function newGame() {
   rigAt = 4 + (Math.random() * 4 | 0);
   pieces = deal();
 }
-function save() {
-  if (over || !grid) store.del("blocks-game");
-  else store.set("blocks-game", JSON.stringify({ grid, pieces, score, combo, sinceClear, startBest, dealt, rigAt }));
-}
-function load() {
-  try {
-    const s = JSON.parse(store.get("blocks-game"));
-    if (!s || !Array.isArray(s.grid) || s.grid.length !== N || !Array.isArray(s.pieces)) return false;
-    if (s.grid.flat().some(v => v !== null && typeof v !== "number")) return false;
-    ({ grid, pieces, score, combo, sinceClear, startBest, dealt, rigAt } = s);
-    startBest ??= best; dealt ??= 0; rigAt ??= 5;
-    over = false;
-    return pieces.some(x => x && fitsAnywhere(grid, x.cells));
-  } catch { return false; }
-}
 function gameOver() {
   over = true;
-  save();
   const isBest = score > startBest;
   music.stop();
   setTimeout(() => {
@@ -660,7 +678,6 @@ function start(fresh) {
   if (fresh || over || !grid) newGame();
   show("game");
   drawBoard(); drawTray(true); drawScore();
-  save();
 }
 
 // ---------- pause menu and options ----------
@@ -692,7 +709,6 @@ function applySettings() {
   const pal = PALETTES[settings.palette].c;
   $("logo").innerHTML = [1, 1, 0, 0, 2, 3, 4, 2, 3].map(k => k ? `<i class="blk" style="--c:${pal[k - 1]}"></i>` : "<i></i>").join("");
   if (grid && inGame()) { drawBoard(); drawTray(false); drawScore(); }
-  store.set("blocks-settings", JSON.stringify(settings));
 }
 function setSetting(key, v) {
   if (settings[key] === v) return;
@@ -701,11 +717,7 @@ function setSetting(key, v) {
   if (key === "sound" && v === "on") { sound.unlock(); sound.place(); }
   // Rigged counts its "while" from when it was picked, not from the start of the game.
   if (key === "mode" && v === "rigged" && grid) rigAt = dealt + 3 + (Math.random() * 3 | 0);
-  if (key === "mode" && v === "satisfying" && grid && !over && !pieces.some(x => x && fitsAnywhere(grid, x.cells))) {
-    pieces = dealSatisfying();
-  }
   applySettings();
-  save();
 }
 document.querySelectorAll(".seg").forEach(seg => seg.addEventListener("click", e => {
   const b = e.target.closest("button");
@@ -723,7 +735,7 @@ $("resume").onclick = closePanel;
 $("restart").onclick = () => start(true);
 $("toOpts").onclick = () => { openPanel("options"); panelFrom = "pause"; };
 $("optDone").onclick = () => panelFrom === "pause" ? openPanel("pause") : closePanel();
-$("quit").onclick = () => { save(); show("menu"); };
+$("quit").onclick = () => show("menu");
 $("overMenu").onclick = () => { grid = null; show("menu"); };
 $("panel").addEventListener("pointerdown", e => { if (e.target === $("panel")) e.currentTarget.dataset.down = "1"; });
 $("panel").addEventListener("click", e => {
@@ -827,7 +839,11 @@ const music = (() => {
 // ---------- boot ----------
 buildSwatches();
 applySettings();
-if (!load()) grid = null;
+// iPhone's press-and-hold (text selection, magnifier, link previews) would fire while holding a piece.
+// Buttons and links keep their taps, and the options card keeps its scroll.
+document.addEventListener("touchstart", e => { if (!e.target.closest("button, a, .card")) e.preventDefault(); }, { passive: false });
+document.addEventListener("contextmenu", e => e.preventDefault());
+document.addEventListener("selectstart", e => e.preventDefault());
 show("menu");
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/blockgame-sw.js", { scope: "/blockgame" }).catch(() => {});
 window.BLOCKS = {

@@ -6,8 +6,8 @@
   "scope": "/blockgame",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#2b2f6b",
-  "theme_color": "#2b2f6b",
+  "background_color": "#0c0c0f",
+  "theme_color": "#0c0c0f",
   "icons": [
     { "src": "/blockgame/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
     { "src": "/blockgame/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
