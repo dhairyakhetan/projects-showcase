@@ -422,6 +422,7 @@ next.config.ts                experimental.globalNotFound + file tracing for /po
     touch callout, and `touchstart` is default-prevented except on buttons, links and the options
     card (so taps and its scroll still work); `contextmenu` and `selectstart` are blocked too.
   - **Look** (2 Dec 2026, unslopped; game logic untouched): graphite surfaces with hairline borders, weights 400–500, no text shadows or gradients, an off-white Play button, the site's acid `#c8f55a` as the one accent (selected option, combo, new best), "Best 0" in mono instead of a crown, one ease-out curve with no bounce or hover scale. The blocks keep their bevel and the neon palette.
+  - **Motion and themes** (2 Dec 2026): cleared lines ripple out from the blocks just placed (`popCell` delay = distance to the nearest placed cell; `drawBoard` leaves popping cells alone until `clearPops`). The options panel fades and sinks in and out (`#panel` is always rendered, shown by `.on`), and its card animates its height when switching Pause ↔ Options. Selections slide: `.seg` and `.swatches` take `--i` (and `--n`) from `applySettings` and a `::before` thumb/ring follows. Each theme in `THEMES` carries its own accent and surface ramp; swatches show no names (the row title does). Best score uses a lucide-style trophy.
   - Link preview: `src/app/blockgame/og.png/route.tsx`, a board drawn in the game's colours.
   - Test with Playwright: `window.BLOCKS` exposes `grid`, `pieces`, `place(i, [r, c])` and
     `setSetting(key, value)`.
