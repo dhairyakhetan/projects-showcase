@@ -96,7 +96,7 @@ export async function GET() {
               flexDirection: "column",
               alignItems: "center",
               padding: 22,
-              backgroundImage: "linear-gradient(#2c2c33, #0c0c0f)",
+              backgroundImage: "#141415",
               border: `2px solid ${C.accent}`,
               boxShadow: "0 24px 60px rgba(0,0,0,0.6)",
             }}

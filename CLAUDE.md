@@ -421,6 +421,7 @@ next.config.ts                experimental.globalNotFound + file tracing for /po
   - **iPhone press-and-hold** does nothing on the page: everything is `user-select: none` with no
     touch callout, and `touchstart` is default-prevented except on buttons, links and the options
     card (so taps and its scroll still work); `contextmenu` and `selectstart` are blocked too.
+  - **Look** (2 Dec 2026, unslopped; game logic untouched): graphite surfaces with hairline borders, weights 400–500, no text shadows or gradients, an off-white Play button, the site's acid `#c8f55a` as the one accent (selected option, combo, new best), "Best 0" in mono instead of a crown, one ease-out curve with no bounce or hover scale. The blocks keep their bevel and the neon palette.
   - Link preview: `src/app/blockgame/og.png/route.tsx`, a board drawn in the game's colours.
   - Test with Playwright: `window.BLOCKS` exposes `grid`, `pieces`, `place(i, [r, c])` and
     `setSetting(key, value)`.
