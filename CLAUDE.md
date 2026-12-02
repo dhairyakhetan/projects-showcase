@@ -23,7 +23,7 @@ odd until you know what broke last time.
   don't list its features on the card). The URL is one constant in `content.ts`.
 - **Second featured: Archer MRSI** (solo, 2026, added 14 Nov 2026) — a three.js
   simulation of the Archer 155 mm howitzer firing MRSI, physics built from BAE's
-  published figures. Live at `https://archer-mrsi.vercel.app`; no repo button. The
+  published figures. Lives on this site at `/archer-mrsi` (copied 2 Dec 2026 from the private repo `archer-mrsi-simulator`; the old `archer-mrsi.vercel.app` is no longer linked); no repo button. The
   card copy and the image's alt text are his, word for word.
 - Older repos (secondary, pinned at the top of the full repo list; written out in
   `projects.older`, which is also the fallback list):
@@ -388,6 +388,12 @@ next.config.ts                experimental.globalNotFound + file tracing for /po
     fonts into those functions (`outputFileTracingIncludes`). Plain `/poker` keeps
     `og.png`. Table codes skip a blocklist of rude words (`BAD` in `net.js`; "NAZI" came up
     in testing).
+- `/archer-mrsi` is his standalone Archer simulator, added 2 Dec 2026 and linked from the featured card. Like
+  `/blockgame` it sits outside the portfolio chrome: `src/app/archer-mrsi/page.html` (served by `route.ts`;
+  canonical, og:url and og:image point at this domain) plus `public/archer-mrsi/` (`style.css`, `js/`, icons,
+  `og.jpg`). It is heavy, so three.js r128 is **self-hosted** (`js/three.min.js`, cached immutable via
+  `next.config.ts`, preloaded) instead of cdnjs, and every script is `defer`red. Paths in the page are absolute
+  (`/archer-mrsi/...`) because the URL has no trailing slash. To update it, copy the new files over; keep those edits.
 - `/blockgame` is a block puzzle (added 2 Dec 2026, from a screenshot he sent): an 8×8 board,
   three pieces to drag on, full rows and columns clear, combos and a best score. One self-contained
   file, `src/app/blockgame/page.html` (served by `route.ts`, outside the portfolio chrome, unlisted;
@@ -575,7 +581,8 @@ giant **let's go** button (`volume={2}` — he asked for more liquid there). Pre
 the button sinks into the screen, everything warps outward, and the site opens
 through a hole where the button went (`--hole` is a registered `@property`).
 
-- **Skippable**: the top bar has **skip** (leave now) and **always skip**
+- **Skippable**: click anywhere or press Space (or Escape) to leave now; a plain text line at the bottom says
+  so and has a quiet **always skip** link
   (`localStorage["intro-skip"]`, checked by the pre-paint script so it never shows);
   ⌘K has "Always skip the intro" / "Show the intro when the site opens", and "Replay the
   intro" still works either way.

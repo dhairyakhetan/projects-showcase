@@ -105,11 +105,11 @@ export default function LoadingDock() {
     woosh();
 
     const root = document.documentElement;
+    // The button is hidden while loading, so a skip then opens from the middle.
     const rect = buttonRef.current?.getBoundingClientRect();
-    if (rect && holeRef.current) {
-      holeRef.current.style.setProperty("--hole-x", `${rect.left + rect.width / 2}px`);
-      holeRef.current.style.setProperty("--hole-y", `${rect.top + rect.height / 2}px`);
-    }
+    const shown = !!rect && rect.width > 0;
+    holeRef.current?.style.setProperty("--hole-x", shown ? `${rect.left + rect.width / 2}px` : "50%");
+    holeRef.current?.style.setProperty("--hole-y", shown ? `${rect.top + rect.height / 2}px` : "50%");
 
     setStage("leaving");
     root.dataset.intro = "leaving";
@@ -127,10 +127,13 @@ export default function LoadingDock() {
     }, EXIT_MS);
   }
 
-  // Escape skips straight to the exit, once there's something to exit to.
+  // Space or Escape skips straight to the exit, once there's something to exit to.
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape" && document.documentElement.dataset.intro === "on") go();
+      if ((event.key === "Escape" || event.key === " ") && document.documentElement.dataset.intro === "on") {
+        event.preventDefault();
+        go();
+      }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -158,6 +161,7 @@ export default function LoadingDock() {
       aria-label="Loading the site"
       className="loading-dock"
       data-stage={stage}
+      onClick={go}
     >
       <div className="dock-top">
         <span>
@@ -166,20 +170,6 @@ export default function LoadingDock() {
         <span className="hidden sm:inline">bay 01 · inbound</span>
         <span className="dock-top-end">
           <span className="text-accent">{loading ? <Throughput /> : "ready"}</span>
-          <button type="button" className="dock-skip" onClick={go} data-cursor-label="skip">
-            skip
-          </button>
-          <button
-            type="button"
-            className="dock-skip"
-            onClick={() => {
-              setIntroSkipped(true);
-              go();
-            }}
-            data-cursor-label="never again"
-          >
-            always skip
-          </button>
         </span>
       </div>
 
@@ -244,6 +234,32 @@ export default function LoadingDock() {
           </Ferrofluid>
         </div>
       </div>
+
+      <p className="dock-hint">
+        <span className="dock-hint-key">click anywhere or press space to skip</span>
+        <span className="dock-hint-touch">tap anywhere to skip</span>
+        <span aria-hidden> · </span>
+        <span
+          role="button"
+          tabIndex={0}
+          className="dock-always"
+          data-cursor-label="never again"
+          onClick={event => {
+            event.stopPropagation();
+            setIntroSkipped(true);
+            go();
+          }}
+          onKeyDown={event => {
+            if (event.key === "Enter") {
+              event.stopPropagation();
+              setIntroSkipped(true);
+              go();
+            }
+          }}
+        >
+          always skip
+        </span>
+      </p>
     </div>
   );
 }

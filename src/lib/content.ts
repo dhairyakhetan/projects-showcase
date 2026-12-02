@@ -226,7 +226,7 @@ export const projects = {
         "a fraction of a second.",
       tech: ["threejs", "webaudio", "canvas"],
       repo: null,
-      homepage: "https://archer-mrsi.vercel.app",
+      homepage: "/archer-mrsi",
       image: "/archer-mrsi.webp",
       imageAlt:
         "A dusk render of the Archer howitzer firing, with six glowing shell trajectories " +
