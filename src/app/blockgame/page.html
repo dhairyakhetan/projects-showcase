@@ -283,9 +283,18 @@ const store = {
   del(k) { try { localStorage.removeItem(k); } catch {} },
 };
 
-// Only the best score is stored on the device; settings and the game in progress last for the visit.
-const settings = { mode: "normal", music: "on", sound: "on", theme: "dark", palette: "neon" };
-store.del("blocks-settings"); store.del("blocks-game");
+// Settings, the game in progress and the best score are kept on the device. v2: saves from before
+// Dark + Neon became the default (the first version saved its defaults on every visit) are ignored.
+const settings = { v: 2, mode: "normal", music: "on", sound: "on", theme: "dark", palette: "neon" };
+try {
+  const saved = JSON.parse(store.get("blocks-settings"));
+  if (saved && saved.v === 2) for (const k of ["mode", "music", "sound", "theme", "palette"]) if (typeof saved[k] === "string") settings[k] = saved[k];
+} catch {}
+if (!MODES[settings.mode]) settings.mode = "normal";
+if (!["on", "off"].includes(settings.music)) settings.music = "on";
+if (!["on", "off"].includes(settings.sound)) settings.sound = "on";
+if (!THEMES[settings.theme]) settings.theme = "dark";
+if (!PALETTES[settings.palette]) settings.palette = "neon";
 
 // A grid cell is null (empty) or a colour number 1–7 into the current palette.
 let grid, pieces, score, combo, sinceClear, over, startBest, dealt, rigAt;
@@ -633,6 +642,7 @@ function place(i, [r, c]) {
   if (fresh) pieces = deal();
   drawTray(fresh);
   drawScore();
+  save();
   if (!pieces.some(x => x && fitsAnywhere(grid, x.cells))) gameOver();
 }
 function popCell(r, c, k) {
@@ -649,8 +659,26 @@ function newGame() {
   rigAt = 4 + (Math.random() * 4 | 0);
   pieces = deal();
 }
+function save() {
+  if (over || !grid) store.del("blocks-game");
+  else store.set("blocks-game", JSON.stringify({ grid, pieces, score, combo, sinceClear, startBest, dealt, rigAt }));
+}
+function load() {
+  try {
+    const s = JSON.parse(store.get("blocks-game"));
+    if (!s || !Array.isArray(s.grid) || s.grid.length !== N || s.grid.some(row => !Array.isArray(row) || row.length !== N)) return false;
+    if (s.grid.flat().some(v => v !== null && !(Number.isInteger(v) && v >= 1 && v <= 7))) return false;
+    if (!Array.isArray(s.pieces) || s.pieces.length !== 3 || !s.pieces.some(Boolean)) return false;
+    ({ grid, pieces, score, combo, sinceClear, startBest, dealt, rigAt } = s);
+    score = +score || 0; combo = +combo || 0; sinceClear = +sinceClear || 0;
+    startBest ??= best; dealt ??= 0; rigAt ??= 5;
+    over = false;
+    return pieces.some(x => x && fitsAnywhere(grid, x.cells));
+  } catch { return false; }
+}
 function gameOver() {
   over = true;
+  save();
   const isBest = score > startBest;
   music.stop();
   setTimeout(() => {
@@ -678,6 +706,7 @@ function start(fresh) {
   if (fresh || over || !grid) newGame();
   show("game");
   drawBoard(); drawTray(true); drawScore();
+  save();
 }
 
 // ---------- pause menu and options ----------
@@ -709,6 +738,7 @@ function applySettings() {
   const pal = PALETTES[settings.palette].c;
   $("logo").innerHTML = [1, 1, 0, 0, 2, 3, 4, 2, 3].map(k => k ? `<i class="blk" style="--c:${pal[k - 1]}"></i>` : "<i></i>").join("");
   if (grid && inGame()) { drawBoard(); drawTray(false); drawScore(); }
+  store.set("blocks-settings", JSON.stringify(settings));
 }
 function setSetting(key, v) {
   if (settings[key] === v) return;
@@ -718,6 +748,7 @@ function setSetting(key, v) {
   // Rigged counts its "while" from when it was picked, not from the start of the game.
   if (key === "mode" && v === "rigged" && grid) rigAt = dealt + 3 + (Math.random() * 3 | 0);
   applySettings();
+  save();
 }
 document.querySelectorAll(".seg").forEach(seg => seg.addEventListener("click", e => {
   const b = e.target.closest("button");
@@ -731,7 +762,8 @@ $("fresh").onclick = () => start(true);
 $("again").onclick = () => start(true);
 $("menuOpts").onclick = () => openPanel("options");
 $("pause").onclick = () => openPanel("pause");
-$("resume").onclick = closePanel;
+// Resume is often the first tap after a reload, so it's where sound and music get going.
+$("resume").onclick = () => { closePanel(); sound.unlock(); music.start(); };
 $("restart").onclick = () => start(true);
 $("toOpts").onclick = () => { openPanel("options"); panelFrom = "pause"; };
 $("optDone").onclick = () => panelFrom === "pause" ? openPanel("pause") : closePanel();
@@ -750,14 +782,15 @@ addEventListener("keydown", e => {
   const open = $("panel").classList.contains("on");
   if (e.key === "Escape") {
     if (open && panelFrom === "pause" && $("optView").classList.contains("on")) openPanel("pause");
-    else if (open) closePanel();
+    else if (open) { closePanel(); sound.unlock(); music.start(); }
     else if (inGame() && !over) openPanel("pause");
   } else if (e.key === "Enter" && !open && $("menu").classList.contains("on")) start(false);
 });
-// Hidden tab: the music pauses with it.
+// Leaving the tab or app pauses the game (and its music), the same as reopening the page does.
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) music.stop();
-  else if (inGame() && !over) music.start();
+  if (!document.hidden) return;
+  music.stop();
+  if (inGame() && !over && !$("panel").classList.contains("on")) openPanel("pause");
 });
 
 // ---------- sound and music (synthesised, no files) ----------
@@ -844,7 +877,15 @@ applySettings();
 document.addEventListener("touchstart", e => { if (!e.target.closest("button, a, .card")) e.preventDefault(); }, { passive: false });
 document.addEventListener("contextmenu", e => e.preventDefault());
 document.addEventListener("selectstart", e => e.preventDefault());
-show("menu");
+// A game in progress opens on its board, paused.
+if (load()) {
+  show("game");
+  drawBoard(); drawTray(false); drawScore();
+  openPanel("pause");
+} else {
+  grid = null;
+  show("menu");
+}
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/blockgame-sw.js", { scope: "/blockgame" }).catch(() => {});
 window.BLOCKS = {
   get grid() { return grid; }, get pieces() { return pieces; }, get score() { return score; },

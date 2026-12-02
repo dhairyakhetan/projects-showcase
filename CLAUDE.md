@@ -412,9 +412,12 @@ next.config.ts                experimental.globalNotFound + file tracing for /po
     390×664, 844×390 and 360×600. On touch the dragged piece rides above the finger.
   - **Offline**: `public/blockgame-sw.js` (scope `/blockgame`) caches the page and icons,
     network-first, so updates land at once and it still opens with no connection; bump `CACHE` if an
-    icon changes. `public/blockgame/` holds the manifest and icons (installable). **Only the best
-    score is stored** (`localStorage["blocks-best"]`, his rule); settings and the game in progress
-    last for the visit, and the old `blocks-settings` / `blocks-game` keys are deleted on load.
+    icon changes. `public/blockgame/` holds the manifest and icons (installable).
+  - **Saved on the device** (`localStorage`): `blocks-best`, `blocks-settings` (`v: 2` — older saves
+    held the first version's defaults and are ignored) and `blocks-game` (board, pieces, score,
+    combo, rigged counters; written after every move, deleted at game over). **Reopening the page
+    with a game in progress lands on that board, paused**; leaving the tab or app pauses it too.
+    (On 2 Dec he briefly asked for only the best score to be stored, then asked for all three.)
   - **iPhone press-and-hold** does nothing on the page: everything is `user-select: none` with no
     touch callout, and `touchstart` is default-prevented except on buttons, links and the options
     card (so taps and its scroll still work); `contextmenu` and `selectstart` are blocked too.
