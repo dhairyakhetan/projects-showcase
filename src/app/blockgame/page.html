@@ -1,0 +1,839 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Blocks | Dhairya Khetan</title>
+<meta name="description" content="Drop blocks on an 8×8 board and clear rows and columns. Plays offline.">
+<meta name="theme-color" content="#2b2f6b">
+<link rel="canonical" href="https://dhairyakhetan.vercel.app/blockgame">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="/blockgame/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/blockgame/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Blocks">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Dhairya Khetan">
+<meta property="og:title" content="Blocks | Dhairya Khetan">
+<meta property="og:description" content="Drop blocks on an 8×8 board and clear rows and columns. Plays offline.">
+<meta property="og:url" content="https://dhairyakhetan.vercel.app/blockgame">
+<meta property="og:image" content="https://dhairyakhetan.vercel.app/blockgame/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Blocks | Dhairya Khetan">
+<meta name="twitter:description" content="Drop blocks on an 8×8 board and clear rows and columns. Plays offline.">
+<meta name="twitter:image" content="https://dhairyakhetan.vercel.app/blockgame/og.png">
+<style>
+  :root {
+    --bg1: #6f78d6; --bg2: #4d54b0; --bg3: #2b2f6b; --board: #1b1f4a; --cellbg: #232858; --rim: #3e4596;
+    /* phones and other upright screens: board on top, pieces underneath */
+    --b: min(92vw, calc((100dvh - 170px) / 1.42), 460px);
+    --cell: calc(var(--b) / 8);
+    --font: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none;
+    font-family: var(--font); color: #fff; touch-action: none; user-select: none;
+    -webkit-user-select: none; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none;
+    background: radial-gradient(120% 80% at 50% 0%, var(--bg1) 0%, var(--bg2) 45%, var(--bg3) 100%) fixed var(--bg3);
+    transition: background-color .3s;
+  }
+  button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; }
+  .screen { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  .screen.on { display: flex; }
+
+  /* menu */
+  #menu { gap: 26px; text-align: center; }
+  .logo { display: grid; grid-template-columns: repeat(3, 34px); gap: 4px; }
+  .logo i { width: 34px; height: 34px; }
+  h1 { margin: 0; font-size: 56px; font-weight: 900; letter-spacing: .02em; text-shadow: 0 4px 0 rgba(0,0,0,.25); }
+  .best { display: flex; align-items: center; gap: 8px; font-size: 22px; font-weight: 800; color: #ffd54a; }
+  .play { min-width: 220px; padding: 18px 40px; border-radius: 18px; font-size: 26px; font-weight: 900; letter-spacing: .04em;
+    background: linear-gradient(#7be35a, #43b52d); box-shadow: 0 6px 0 #2c7d1c, 0 12px 24px rgba(0,0,0,.3);
+    transition: transform .08s, box-shadow .08s; }
+  .play:active { transform: translateY(5px); box-shadow: 0 1px 0 #2c7d1c, 0 4px 10px rgba(0,0,0,.3); }
+  .small { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; font-size: 15px; font-weight: 700; }
+  .small a, .small button { color: rgba(255,255,255,.7); text-decoration: none; padding: 6px 4px; }
+  .small a:hover, .small button:hover { color: #fff; }
+  #fresh { display: none; }
+
+  /* game */
+  #game { display: none; gap: 16px; }
+  #game.on { display: grid; grid-template-columns: var(--b); grid-template-areas: "top" "board" "tray"; justify-content: center; align-content: center; }
+  .top { grid-area: top; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 84px; }
+  .mid { display: flex; flex-direction: column; align-items: center; }
+  .mid .best { font-size: 18px; gap: 6px; }
+  .iconbtn { width: 42px; height: 42px; border-radius: 12px; background: rgba(0,0,0,.2); display: grid; place-items: center; transition: background .15s; }
+  .iconbtn:hover { background: rgba(0,0,0,.32); }
+  #score { font-size: 48px; font-weight: 900; line-height: 1.05; text-shadow: 0 3px 0 rgba(0,0,0,.25); transition: transform .15s; }
+  #score.bump { transform: scale(1.15); }
+  .right { justify-self: end; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+  #combo { font-size: 20px; font-weight: 900; color: #ffd54a; opacity: 0; transition: opacity .2s; white-space: nowrap; }
+  #combo.on { opacity: 1; }
+  #modeTag { font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: rgba(255,255,255,.55); }
+
+  #board { grid-area: board; position: relative; width: var(--b); height: var(--b); padding: 5px; border-radius: 12px;
+    background: var(--board); box-shadow: 0 0 0 3px var(--rim), 0 14px 30px rgba(0,0,0,.35);
+    display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); gap: 2px; }
+  .cell { border-radius: 3px; background: var(--cellbg); }
+
+  /* a block: colour comes from --c */
+  .blk { background: var(--c); border-radius: 4px;
+    box-shadow: inset 0 3px 0 rgba(255,255,255,.38), inset 0 -3px 0 rgba(0,0,0,.25), inset 3px 0 0 rgba(255,255,255,.12), inset -3px 0 0 rgba(0,0,0,.12); }
+  .cell.ghost { background: var(--c); opacity: .38; }
+  .cell.hint { --c: var(--h) !important; background: var(--h); }
+  .cell.pop { animation: pop .32s ease-in forwards; }
+  @keyframes pop { 0% { transform: scale(1); filter: brightness(1.6); } 100% { transform: scale(0); opacity: 0; } }
+
+  #tray { grid-area: tray; height: calc(var(--b) * .4); display: grid; grid-template-columns: repeat(3, 1fr); }
+  .slot { display: grid; place-items: center; }
+  .piece { display: grid; gap: 1px; cursor: grab; transition: transform .12s, opacity .2s; }
+  .piece .blk { width: calc(var(--cell) * .5 - 1px); height: calc(var(--cell) * .5 - 1px); border-radius: 3px; }
+  @media (hover: hover) { .piece:hover { transform: scale(1.08); } }
+  .piece.dead { opacity: .35; }
+  .piece.out { visibility: hidden; }
+  .piece.back { animation: back .2s ease-out; }
+  @keyframes back { from { transform: scale(1.6); } }
+  .piece.new { animation: new .25s ease-out backwards; }
+  @keyframes new { from { transform: scale(0); } }
+
+  /* laptops and phones held sideways: the pieces sit in a column beside the board */
+  @media (min-aspect-ratio: 5/4) {
+    :root { --b: min(calc(100dvh - 130px), calc((100vw - 48px) / 1.45), 640px); }
+    #game.on { grid-template-columns: var(--b) calc(var(--b) * .42); grid-template-areas: "top top" "board tray"; column-gap: 22px; }
+    #tray { height: var(--b); grid-template-columns: 1fr; grid-template-rows: repeat(3, 1fr);
+      border-radius: 12px; background: rgba(0,0,0,.12); }
+  }
+  @media (min-aspect-ratio: 5/4) and (max-height: 500px) {
+    :root { --b: min(calc(100dvh - 82px), calc((100vw - 48px) / 1.45)); }
+    #game { gap: 8px; }
+    .top { height: 58px; }
+    #score { font-size: 34px; }
+    .mid .best { font-size: 14px; }
+  }
+
+  #drag { position: fixed; left: 0; top: 0; display: grid; pointer-events: none; z-index: 10; will-change: transform; }
+  #drag .blk { width: 100%; height: 100%; }
+
+  .float { position: absolute; left: 50%; z-index: 5; pointer-events: none; white-space: nowrap; font-weight: 900;
+    transform: translate(-50%, -50%); text-shadow: 0 3px 0 rgba(0,0,0,.35); animation: rise 1s ease-out forwards; }
+  @keyframes rise { 0% { opacity: 0; transform: translate(-50%, -30%) scale(.6); } 15% { opacity: 1; transform: translate(-50%, -50%) scale(1.1); }
+    70% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -120%) scale(1); } }
+
+  /* game over */
+  #over { position: fixed; inset: 0; z-index: 20; display: none; flex-direction: column; align-items: center; justify-content: center;
+    gap: 18px; background: rgba(15,16,40,.72); text-align: center; animation: fade .3s ease-out; }
+  #over.on { display: flex; }
+  @keyframes fade { from { opacity: 0; } }
+  #over h2 { margin: 0; font-size: 30px; font-weight: 900; color: rgba(255,255,255,.8); }
+  #overScore { font-size: 72px; font-weight: 900; text-shadow: 0 4px 0 rgba(0,0,0,.3); }
+  #newBest { display: none; font-size: 22px; font-weight: 900; color: #ffd54a; }
+
+  /* pause menu and options */
+  #panel { position: fixed; inset: 0; z-index: 30; display: none; align-items: center; justify-content: center; padding: 16px;
+    background: rgba(10,11,30,.6); animation: fade .2s ease-out; }
+  #panel.on { display: flex; }
+  .card { width: min(380px, 100%); max-height: calc(100dvh - 32px); overflow-y: auto; touch-action: pan-y;
+    padding: 22px 20px 20px; border-radius: 20px; background: var(--board); box-shadow: 0 0 0 3px var(--rim), 0 20px 50px rgba(0,0,0,.5);
+    animation: grow .22s cubic-bezier(.2,.9,.3,1.2); }
+  @keyframes grow { from { transform: scale(.9); opacity: 0; } }
+  .card h2 { margin: 0 0 16px; text-align: center; font-size: 26px; font-weight: 900; }
+  .view { display: none; flex-direction: column; gap: 10px; }
+  .view.on { display: flex; }
+  .btn { padding: 14px; border-radius: 14px; font-size: 18px; font-weight: 800; background: var(--cellbg);
+    box-shadow: 0 4px 0 rgba(0,0,0,.3); transition: transform .08s, box-shadow .08s, filter .15s; }
+  .btn:hover { filter: brightness(1.2); }
+  .btn:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0,0,0,.3); }
+  .btn.go { background: linear-gradient(#7be35a, #43b52d); box-shadow: 0 4px 0 #2c7d1c; }
+  .btn.quit { background: transparent; box-shadow: none; color: rgba(255,255,255,.65); }
+  .row { display: flex; flex-direction: column; gap: 7px; margin-bottom: 6px; }
+  .row > span { font-size: 13px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: rgba(255,255,255,.6); }
+  .row p { margin: 0; font-size: 13px; color: rgba(255,255,255,.6); min-height: 2.6em; }
+  .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: 12px; background: rgba(0,0,0,.25); }
+  .seg button { padding: 9px 4px; border-radius: 9px; font-size: 14px; font-weight: 800; color: rgba(255,255,255,.7); transition: background .15s, color .15s; }
+  .seg button.on { background: #fff; color: #1d2050; }
+  .swatches { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .sw { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 4px; border-radius: 12px;
+    font-size: 12px; font-weight: 800; color: rgba(255,255,255,.75); background: rgba(0,0,0,.2); outline: 2px solid transparent; }
+  .sw.on { outline-color: #fff; color: #fff; }
+  .sw .chip { width: 40px; height: 28px; border-radius: 7px; }
+  .sw .dots { display: grid; grid-template-columns: repeat(3, 12px); gap: 2px; }
+  .sw .dots i { width: 12px; height: 12px; border-radius: 3px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+  }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="crown" viewBox="0 0 24 18"><path fill="#ffd54a" d="M1 4l5.5 4.5L12 1l5.5 7.5L23 4l-2 12H3z"/><rect fill="#ffd54a" x="3" y="16" width="18" height="2" rx="1"/></symbol>
+</svg>
+
+<section id="menu" class="screen on">
+  <div class="logo" id="logo" aria-hidden="true"></div>
+  <h1>Blocks</h1>
+  <div class="best"><svg width="30" height="22"><use href="#crown"/></svg><span id="menuBest">0</span></div>
+  <button class="play" id="play">Play</button>
+  <div class="small">
+    <button id="fresh">New game</button>
+    <button id="menuOpts">Options</button>
+    <a href="/home">Back to the site</a>
+  </div>
+</section>
+
+<section id="game" class="screen">
+  <div class="top">
+    <button class="iconbtn" id="pause" aria-label="Pause"><svg width="16" height="18" viewBox="0 0 16 18"><rect width="5" height="18" rx="1.5" fill="#fff"/><rect x="11" width="5" height="18" rx="1.5" fill="#fff"/></svg></button>
+    <div class="mid">
+      <div class="best"><svg width="22" height="16"><use href="#crown"/></svg><span id="best">0</span></div>
+      <div id="score">0</div>
+    </div>
+    <div class="right"><div id="combo">combo ×2</div><div id="modeTag"></div></div>
+  </div>
+  <div id="board"></div>
+  <div id="tray"><div class="slot"></div><div class="slot"></div><div class="slot"></div></div>
+</section>
+
+<div id="over">
+  <h2>No space left</h2>
+  <div id="overScore">0</div>
+  <div id="newBest">New best!</div>
+  <button class="play" id="again">Play again</button>
+  <div class="small"><button id="overMenu">Menu</button></div>
+</div>
+
+<div id="panel">
+  <div class="card" role="dialog" aria-modal="true">
+    <div class="view" id="pauseView">
+      <h2>Paused</h2>
+      <button class="btn go" id="resume">Resume</button>
+      <button class="btn" id="restart">Restart</button>
+      <button class="btn" id="toOpts">Options</button>
+      <button class="btn quit" id="quit">Quit to menu</button>
+    </div>
+    <div class="view" id="optView">
+      <h2>Options</h2>
+      <div class="row"><span>Mode</span>
+        <div class="seg" data-key="mode"><button data-v="rigged">Rigged</button><button data-v="normal">Normal</button><button data-v="satisfying">Satisfying</button></div>
+        <p id="modeNote"></p>
+      </div>
+      <div class="row"><span>Music</span><div class="seg" data-key="music"><button data-v="on">On</button><button data-v="off">Off</button></div></div>
+      <div class="row"><span>Sounds</span><div class="seg" data-key="sound"><button data-v="on">On</button><button data-v="off">Off</button></div></div>
+      <div class="row"><span>Background</span><div class="swatches" id="themes"></div></div>
+      <div class="row"><span>Blocks</span><div class="swatches" id="palettes"></div></div>
+      <button class="btn go" id="optDone">Done</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const N = 8;
+
+const PALETTES = {
+  bright: { name: "Bright", c: ["#29b6f6", "#e040fb", "#ffca28", "#66bb6a", "#ff7043", "#ef5350", "#7c83ff"] },
+  pastel: { name: "Pastel", c: ["#8fd3f4", "#e6a4f0", "#ffe08a", "#a5dba5", "#ffb59e", "#f4a3a8", "#b8bcff"] },
+  neon:   { name: "Neon",   c: ["#00e5ff", "#ff2bd6", "#fff200", "#39ff14", "#ff8a00", "#ff1744", "#9d6bff"] },
+  ocean:  { name: "Ocean",  c: ["#4fc3f7", "#26c6da", "#0288d1", "#80deea", "#00acc1", "#4dd0e1", "#5c9eff"] },
+};
+const THEMES = {
+  night:  { name: "Night",  v: ["#6f78d6", "#4d54b0", "#2b2f6b", "#1b1f4a", "#232858", "#3e4596"] },
+  plum:   { name: "Plum",   v: ["#b06fd6", "#7d47a8", "#3a1f55", "#2a1740", "#351d52", "#6a3a94"] },
+  forest: { name: "Forest", v: ["#4fae8a", "#2f7a62", "#133a30", "#0f2a23", "#173a30", "#2f6b58"] },
+  dark:   { name: "Dark",   v: ["#2c2c33", "#1b1b20", "#0c0c0f", "#141418", "#202026", "#34343c"] },
+};
+const MODES = {
+  rigged: "Plays fair for a while, then the pieces stop fitting.",
+  normal: "Pieces are random. You can lose.",
+  satisfying: "You always get the piece you need. You can't lose.",
+};
+
+// Shapes as rows of 0/1; each comes with a weight (small pieces turn up a bit more).
+const SHAPES = [];
+function add(w, ...rows) { SHAPES.push({ w, cells: rows.flatMap((row, r) => [...row].flatMap((x, c) => x === "1" ? [[r, c]] : [])) }); }
+add(2, "1");
+add(3, "11"); add(3, "1", "1");
+add(3, "111"); add(3, "1", "1", "1");
+add(2, "1111"); add(2, "1", "1", "1", "1");
+add(1, "11111"); add(1, "1", "1", "1", "1", "1");
+add(4, "11", "11");
+add(1, "111", "111", "111");
+add(2, "111", "111"); add(2, "11", "11", "11");
+for (const s of [["11", "10"], ["11", "01"], ["10", "11"], ["01", "11"]]) add(2, ...s);
+for (const s of [["100", "111"], ["001", "111"], ["111", "100"], ["111", "001"],
+                 ["11", "10", "10"], ["11", "01", "01"], ["10", "10", "11"], ["01", "01", "11"]]) add(1, ...s);
+for (const s of [["111", "010"], ["010", "111"], ["10", "11", "10"], ["01", "11", "01"]]) add(1, ...s);
+for (const s of [["110", "011"], ["011", "110"], ["10", "11", "01"], ["01", "11", "10"]]) add(1, ...s);
+for (const s of [["111", "100", "100"], ["111", "001", "001"], ["100", "100", "111"], ["001", "001", "111"]]) add(1, ...s);
+const TOTAL_W = SHAPES.reduce((a, s) => a + s.w, 0);
+// What rigged mode deals once it turns: the pieces hardest to fit.
+const HARD = SHAPES.filter(s => s.cells.length >= 5 || (s.cells.length === 4 && new Set(s.cells.map(x => x[0])).size === 4));
+
+const $ = id => document.getElementById(id);
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+  del(k) { try { localStorage.removeItem(k); } catch {} },
+};
+
+const settings = Object.assign({ mode: "normal", music: "on", sound: "on", theme: "night", palette: "bright" },
+  (() => { try { return JSON.parse(store.get("blocks-settings")) || {}; } catch { return {}; } })());
+if (!MODES[settings.mode]) settings.mode = "normal";
+if (!THEMES[settings.theme]) settings.theme = "night";
+if (!PALETTES[settings.palette]) settings.palette = "bright";
+
+// A grid cell is null (empty) or a colour number 1–7 into the current palette.
+let grid, pieces, score, combo, sinceClear, over, startBest, dealt, rigAt;
+let best = +store.get("blocks-best") || 0;
+const col = k => PALETTES[settings.palette].c[(k - 1) % 7];
+const randColor = () => 1 + (Math.random() * 7 | 0);
+
+// ---------- rules ----------
+function fits(g, cells, r, c) {
+  for (const [dr, dc] of cells) {
+    const rr = r + dr, cc = c + dc;
+    if (rr < 0 || cc < 0 || rr >= N || cc >= N || g[rr][cc]) return false;
+  }
+  return true;
+}
+function fitsAnywhere(g, cells) {
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (fits(g, cells, r, c)) return true;
+  return false;
+}
+function fullLines(g) {
+  const rows = [], cols = [];
+  for (let i = 0; i < N; i++) {
+    if (g[i].every(Boolean)) rows.push(i);
+    if (g.every(row => row[i])) cols.push(i);
+  }
+  return { rows, cols };
+}
+function clearLines(g, { rows, cols }) {
+  for (const r of rows) for (let c = 0; c < N; c++) g[r][c] = null;
+  for (const c of cols) for (let r = 0; r < N; r++) g[r][c] = null;
+}
+function after(g, cells, r, c) {
+  const h = g.map(row => row.slice());
+  for (const [dr, dc] of cells) h[r + dr][c + dc] = 1;
+  const lines = fullLines(h);
+  clearLines(h, lines);
+  return { h, n: lines.rows.length + lines.cols.length };
+}
+// Can every piece in the set be placed, in some order? (Capped so a bad case can't stall a frame.)
+function allPlaceable(g, set) {
+  let budget = 4000;
+  const go = (g, left) => {
+    if (!left.length) return true;
+    for (let i = 0; i < left.length; i++) {
+      for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+        if (--budget < 0) return false;
+        if (fits(g, left[i].cells, r, c) && go(after(g, left[i].cells, r, c).h, left.filter((_, j) => j !== i))) return true;
+      }
+    }
+    return false;
+  };
+  return go(g, set);
+}
+function randomShape(pool = SHAPES, total = TOTAL_W) {
+  let x = Math.random() * total;
+  for (const s of pool) if ((x -= s.w) < 0) return s;
+  return pool[0];
+}
+const piece = s => ({ cells: s.cells, color: randColor() });
+
+// Normal: random, but steered toward a set that can all be placed (else one that can at least start).
+function dealNormal() {
+  let pick = null;
+  for (let t = 0; t < 25; t++) {
+    const set = [0, 1, 2].map(() => piece(randomShape()));
+    if (allPlaceable(grid, set)) return set;
+    if (!pick && set.some(p => fitsAnywhere(grid, p.cells))) pick = set;
+  }
+  return pick || [0, 1, 2].map(() => piece(randomShape()));
+}
+// Rigged: the big awkward pieces, picking the set that fits the board worst.
+function dealRigged() {
+  let worst = null, worstFit = 9;
+  for (let t = 0; t < 40; t++) {
+    const set = [0, 1, 2].map(() => piece(HARD[Math.random() * HARD.length | 0]));
+    const fit = set.filter(p => fitsAnywhere(grid, p.cells)).length;
+    if (fit < worstFit) { worst = set; worstFit = fit; }
+    if (fit === 0) break;
+  }
+  return worst;
+}
+// Satisfying: the piece and spot that finish the most lines (else fill the fullest rows and columns).
+function bestPieceFor(g) {
+  let top = [];
+  for (const s of SHAPES) {
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      if (!fits(g, s.cells, r, c)) continue;
+      const { h, n } = after(g, s.cells, r, c);
+      let fill = 0;
+      const rows = new Set(s.cells.map(x => x[0] + r)), cols = new Set(s.cells.map(x => x[1] + c));
+      for (const rr of rows) fill += g[rr].filter(Boolean).length ** 2;
+      for (const cc of cols) fill += g.filter(row => row[cc]).length ** 2;
+      const v = n * 1000 + fill + s.cells.length * 6 + Math.random() * 40;
+      top.push({ v, s, h });
+    }
+  }
+  top.sort((a, b) => b.v - a.v);
+  return top[Math.random() * Math.min(3, top.length) | 0];
+}
+function dealSatisfying(count = 3, g = grid) {
+  const set = [];
+  for (let i = 0; i < count; i++) {
+    const b = bestPieceFor(g);
+    if (!b) break;
+    set.push(piece(b.s));
+    g = b.h;
+  }
+  while (set.length < count) set.push(piece(SHAPES[0]));
+  return set;
+}
+function deal() {
+  dealt += 1;
+  if (settings.mode === "satisfying") return dealSatisfying();
+  if (settings.mode === "rigged" && dealt > rigAt) return dealRigged();
+  return dealNormal();
+}
+function clearPoints(lines) { return lines * 10 * (lines > 1 ? lines : 1); }
+
+// ---------- board ----------
+const boardEl = $("board"), cellEls = [];
+for (let i = 0; i < N * N; i++) {
+  const d = document.createElement("div");
+  d.className = "cell";
+  boardEl.appendChild(d);
+  cellEls.push(d);
+}
+const cellAt = (r, c) => cellEls[r * N + c];
+
+function drawBoard() {
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    const el = cellAt(r, c), v = grid[r][c];
+    el.className = v ? "cell blk" : "cell";
+    el.style.cssText = v ? "--c:" + col(v) : "";
+  }
+}
+function shapeBox(cells) { return [Math.max(...cells.map(x => x[0])) + 1, Math.max(...cells.map(x => x[1])) + 1]; }
+function drawTray(fresh) {
+  document.querySelectorAll(".slot").forEach((slot, i) => {
+    slot.textContent = "";
+    const p = pieces[i];
+    if (!p) return;
+    const el = document.createElement("div");
+    const [h, w] = shapeBox(p.cells);
+    el.className = "piece" + (fresh ? " new" : "");
+    el.style.animationDelay = fresh ? i * 60 + "ms" : "";
+    el.style.gridTemplate = `repeat(${h}, auto) / repeat(${w}, auto)`;
+    for (const [r, c] of p.cells) {
+      const b = document.createElement("i");
+      b.className = "blk";
+      b.style.cssText = `--c:${col(p.color)};grid-row:${r + 1};grid-column:${c + 1}`;
+      el.appendChild(b);
+    }
+    el.addEventListener("pointerdown", e => startDrag(e, i, el));
+    slot.appendChild(el);
+  });
+  document.querySelectorAll(".slot").forEach((slot, i) => {
+    if (slot.firstChild && pieces[i]) slot.firstChild.classList.toggle("dead", !fitsAnywhere(grid, pieces[i].cells));
+  });
+}
+function drawScore() {
+  $("score").textContent = score;
+  $("best").textContent = best;
+  $("combo").textContent = "combo ×" + combo;
+  $("combo").classList.toggle("on", combo >= 2);
+  $("modeTag").textContent = settings.mode === "normal" ? "" : settings.mode;
+}
+function bump() {
+  const s = $("score");
+  s.classList.add("bump");
+  setTimeout(() => s.classList.remove("bump"), 150);
+}
+function floatText(text, color, size, y) {
+  const f = document.createElement("div");
+  f.className = "float";
+  f.textContent = text;
+  f.style.cssText = `color:${color};font-size:${size}px;top:${y}%`;
+  boardEl.appendChild(f);
+  setTimeout(() => f.remove(), 1000);
+}
+
+// ---------- dragging ----------
+let drag = null;
+
+function metrics() {
+  const a = cellEls[0].getBoundingClientRect(), b = cellEls[1].getBoundingClientRect();
+  return { x: a.left, y: a.top, size: a.width, pitch: b.left - a.left };
+}
+
+function startDrag(e, i, el) {
+  if (over || drag || !pieces[i] || $("panel").classList.contains("on")) return;
+  e.preventDefault();
+  sound.unlock();
+  const p = pieces[i], m = metrics();
+  const [h, w] = shapeBox(p.cells);
+  const ghost = document.createElement("div");
+  ghost.id = "drag";
+  ghost.style.gridTemplate = `repeat(${h}, ${m.size}px) / repeat(${w}, ${m.size}px)`;
+  ghost.style.gap = (m.pitch - m.size) + "px";
+  for (const [r, c] of p.cells) {
+    const b = document.createElement("i");
+    b.className = "blk";
+    b.style.cssText = `--c:${col(p.color)};grid-row:${r + 1};grid-column:${c + 1}`;
+    ghost.appendChild(b);
+  }
+  document.body.appendChild(ghost);
+  el.classList.add("out");
+  const pw = w * m.pitch - (m.pitch - m.size), ph = h * m.pitch - (m.pitch - m.size);
+  // A finger would hide the piece, so on touch it rides above the finger.
+  const lift = e.pointerType === "touch" ? ph / 2 + 50 : 0;
+  drag = { i, el, ghost, m, pw, ph, lift, id: e.pointerId, spot: null };
+  moveDrag(e);
+}
+
+function moveDrag(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const { m, pw, ph, lift, ghost } = drag;
+  const x = e.clientX - pw / 2, y = e.clientY - ph / 2 - lift;
+  ghost.style.transform = `translate(${x}px, ${y}px)`;
+  const c = Math.round((x - m.x) / m.pitch), r = Math.round((y - m.y) / m.pitch);
+  const p = pieces[drag.i];
+  const spot = fits(grid, p.cells, r, c) ? [r, c] : null;
+  if (String(spot) !== String(drag.spot)) { drag.spot = spot; preview(p, spot); }
+}
+
+function preview(p, spot) {
+  drawBoard();
+  if (!spot) return;
+  const [r, c] = spot;
+  const g = grid.map(row => row.slice());
+  for (const [dr, dc] of p.cells) {
+    g[r + dr][c + dc] = p.color;
+    const el = cellAt(r + dr, c + dc);
+    el.classList.add("ghost");
+    el.style.setProperty("--c", col(p.color));
+  }
+  // Lines this drop would finish light up in the piece's colour.
+  const { rows, cols } = fullLines(g);
+  const lit = new Set();
+  for (const rr of rows) for (let cc = 0; cc < N; cc++) lit.add(rr * N + cc);
+  for (const cc of cols) for (let rr = 0; rr < N; rr++) lit.add(rr * N + cc);
+  for (const k of lit) {
+    const el = cellEls[k];
+    el.classList.remove("ghost");
+    el.classList.add("hint", "blk");
+    el.style.setProperty("--h", col(p.color));
+  }
+}
+
+function endDrag(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const { i, el, ghost, spot } = drag;
+  drag = null;
+  ghost.remove();
+  drawBoard();
+  if (spot) place(i, spot);
+  else { el.classList.remove("out"); el.classList.add("back"); setTimeout(() => el.classList.remove("back"), 200); }
+}
+function cancelDrag() {
+  if (!drag) return;
+  drag.ghost.remove();
+  drag.el.classList.remove("out");
+  drag = null;
+  drawBoard();
+}
+addEventListener("pointermove", moveDrag, { passive: true });
+addEventListener("pointerup", endDrag);
+addEventListener("pointercancel", endDrag);
+
+// ---------- a move ----------
+function place(i, [r, c]) {
+  const p = pieces[i];
+  for (const [dr, dc] of p.cells) grid[r + dr][c + dc] = p.color;
+  pieces[i] = null;
+  score += p.cells.length;
+  drawBoard();
+
+  const lines = fullLines(grid), n = lines.rows.length + lines.cols.length;
+  if (n) {
+    combo += 1;
+    sinceClear = 0;
+    const pts = clearPoints(n) * Math.max(1, combo);
+    for (const rr of lines.rows) for (let cc = 0; cc < N; cc++) popCell(rr, cc, cc);
+    for (const cc of lines.cols) for (let rr = 0; rr < N; rr++) popCell(rr, cc, rr);
+    clearLines(grid, lines);
+    score += pts;
+    let y = 45;
+    floatText("+" + pts, "#fff", 44, y);
+    if (n >= 2) floatText(["", "", "Double!", "Triple!", "Amazing!"][n] || "Unbelievable!", "#7be35a", 34, y += 13);
+    if (combo >= 2) floatText("Combo ×" + combo, "#ffd54a", 30, y += 12);
+    if (grid.every(row => row.every(v => !v))) { score += 300; floatText("Board clear! +300", "#29b6f6", 30, y + 12); }
+    sound.clear(n, combo);
+    setTimeout(drawBoard, 340);
+  } else {
+    sinceClear += 1;
+    if (sinceClear >= 3) combo = 0;
+    sound.place();
+  }
+  bump();
+  if (score > best) { best = score; store.set("blocks-best", best); }
+
+  let fresh = false;
+  if (pieces.every(x => !x)) { pieces = deal(); fresh = true; }
+  // Satisfying never lets you get stuck: whatever's left that can't go anywhere is swapped for what fits.
+  if (settings.mode === "satisfying" && !pieces.some(x => x && fitsAnywhere(grid, x.cells))) {
+    const left = pieces.map((x, k) => x ? k : -1).filter(k => k >= 0);
+    dealSatisfying(left.length).forEach((x, j) => { pieces[left[j]] = x; });
+    fresh = true;
+  }
+  drawTray(fresh);
+  drawScore();
+  save();
+  if (!pieces.some(x => x && fitsAnywhere(grid, x.cells))) gameOver();
+}
+function popCell(r, c, k) {
+  const el = cellAt(r, c);
+  el.style.animationDelay = k * 25 + "ms";
+  el.classList.add("pop");
+}
+
+// ---------- game flow ----------
+function newGame() {
+  grid = Array.from({ length: N }, () => Array(N).fill(null));
+  score = 0; combo = 0; sinceClear = 0; over = false; startBest = best; dealt = 0;
+  // "After a while": rigged turns somewhere between the 5th and 8th set.
+  rigAt = 4 + (Math.random() * 4 | 0);
+  pieces = deal();
+}
+function save() {
+  if (over || !grid) store.del("blocks-game");
+  else store.set("blocks-game", JSON.stringify({ grid, pieces, score, combo, sinceClear, startBest, dealt, rigAt }));
+}
+function load() {
+  try {
+    const s = JSON.parse(store.get("blocks-game"));
+    if (!s || !Array.isArray(s.grid) || s.grid.length !== N || !Array.isArray(s.pieces)) return false;
+    if (s.grid.flat().some(v => v !== null && typeof v !== "number")) return false;
+    ({ grid, pieces, score, combo, sinceClear, startBest, dealt, rigAt } = s);
+    startBest ??= best; dealt ??= 0; rigAt ??= 5;
+    over = false;
+    return pieces.some(x => x && fitsAnywhere(grid, x.cells));
+  } catch { return false; }
+}
+function gameOver() {
+  over = true;
+  save();
+  const isBest = score > startBest;
+  music.stop();
+  setTimeout(() => {
+    sound.over();
+    $("overScore").textContent = score;
+    $("newBest").style.display = isBest ? "block" : "none";
+    $("over").classList.add("on");
+  }, 700);
+}
+const inGame = () => $("game").classList.contains("on");
+function show(id) {
+  document.querySelectorAll(".screen").forEach(s => s.classList.toggle("on", s.id === id));
+  $("over").classList.remove("on");
+  closePanel();
+  if (id === "menu") {
+    music.stop();
+    const going = !over && grid && score > 0;
+    $("menuBest").textContent = best;
+    $("play").textContent = going ? "Continue" : "Play";
+    $("fresh").style.display = going ? "" : "none";
+  } else music.start();
+}
+function start(fresh) {
+  sound.unlock();
+  if (fresh || over || !grid) newGame();
+  show("game");
+  drawBoard(); drawTray(true); drawScore();
+  save();
+}
+
+// ---------- pause menu and options ----------
+let panelFrom = null;
+function openPanel(view) {
+  cancelDrag();
+  panelFrom = view;
+  $("pauseView").classList.toggle("on", view === "pause");
+  $("optView").classList.toggle("on", view === "options");
+  $("panel").classList.add("on");
+}
+function closePanel() { $("panel").classList.remove("on"); panelFrom = null; }
+
+function buildSwatches() {
+  $("themes").innerHTML = Object.entries(THEMES).map(([k, t]) =>
+    `<button class="sw" data-theme="${k}"><span class="chip" style="background:linear-gradient(${t.v[0]},${t.v[2]});box-shadow:inset 0 0 0 4px ${t.v[3]}"></span>${t.name}</button>`).join("");
+  $("palettes").innerHTML = Object.entries(PALETTES).map(([k, p]) =>
+    `<button class="sw" data-palette="${k}"><span class="dots">${p.c.slice(0, 6).map(c => `<i class="blk" style="--c:${c}"></i>`).join("")}</span>${p.name}</button>`).join("");
+}
+function applySettings() {
+  const t = THEMES[settings.theme].v, root = document.documentElement.style;
+  ["--bg1", "--bg2", "--bg3", "--board", "--cellbg", "--rim"].forEach((k, i) => root.setProperty(k, t[i]));
+  document.querySelector('meta[name="theme-color"]').content = t[2];
+  document.querySelectorAll(".seg").forEach(seg => seg.querySelectorAll("button").forEach(b =>
+    b.classList.toggle("on", settings[seg.dataset.key] === b.dataset.v)));
+  document.querySelectorAll("[data-theme]").forEach(b => b.classList.toggle("on", b.dataset.theme === settings.theme));
+  document.querySelectorAll("[data-palette]").forEach(b => b.classList.toggle("on", b.dataset.palette === settings.palette));
+  $("modeNote").textContent = MODES[settings.mode];
+  const pal = PALETTES[settings.palette].c;
+  $("logo").innerHTML = [1, 1, 0, 0, 2, 3, 4, 2, 3].map(k => k ? `<i class="blk" style="--c:${pal[k - 1]}"></i>` : "<i></i>").join("");
+  if (grid && inGame()) { drawBoard(); drawTray(false); drawScore(); }
+  store.set("blocks-settings", JSON.stringify(settings));
+}
+function setSetting(key, v) {
+  if (settings[key] === v) return;
+  settings[key] = v;
+  if (key === "music") { if (v === "on" && inGame() && !over) { sound.unlock(); music.start(); } else music.stop(); }
+  if (key === "sound" && v === "on") { sound.unlock(); sound.place(); }
+  // Rigged counts its "while" from when it was picked, not from the start of the game.
+  if (key === "mode" && v === "rigged" && grid) rigAt = dealt + 3 + (Math.random() * 3 | 0);
+  if (key === "mode" && v === "satisfying" && grid && !over && !pieces.some(x => x && fitsAnywhere(grid, x.cells))) {
+    pieces = dealSatisfying();
+  }
+  applySettings();
+  save();
+}
+document.querySelectorAll(".seg").forEach(seg => seg.addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (b) setSetting(seg.dataset.key, b.dataset.v);
+}));
+$("themes").addEventListener("click", e => { const b = e.target.closest("[data-theme]"); if (b) setSetting("theme", b.dataset.theme); });
+$("palettes").addEventListener("click", e => { const b = e.target.closest("[data-palette]"); if (b) setSetting("palette", b.dataset.palette); });
+
+$("play").onclick = () => start(false);
+$("fresh").onclick = () => start(true);
+$("again").onclick = () => start(true);
+$("menuOpts").onclick = () => openPanel("options");
+$("pause").onclick = () => openPanel("pause");
+$("resume").onclick = closePanel;
+$("restart").onclick = () => start(true);
+$("toOpts").onclick = () => { openPanel("options"); panelFrom = "pause"; };
+$("optDone").onclick = () => panelFrom === "pause" ? openPanel("pause") : closePanel();
+$("quit").onclick = () => { save(); show("menu"); };
+$("overMenu").onclick = () => { grid = null; show("menu"); };
+$("panel").addEventListener("pointerdown", e => { if (e.target === $("panel")) e.currentTarget.dataset.down = "1"; });
+$("panel").addEventListener("click", e => {
+  // Only a press that started on the dim backdrop closes it (not a drag that ended there).
+  if (e.target === $("panel") && $("panel").dataset.down) {
+    if (panelFrom === "pause" && $("optView").classList.contains("on")) openPanel("pause");
+    else closePanel();
+  }
+  delete $("panel").dataset.down;
+});
+addEventListener("keydown", e => {
+  const open = $("panel").classList.contains("on");
+  if (e.key === "Escape") {
+    if (open && panelFrom === "pause" && $("optView").classList.contains("on")) openPanel("pause");
+    else if (open) closePanel();
+    else if (inGame() && !over) openPanel("pause");
+  } else if (e.key === "Enter" && !open && $("menu").classList.contains("on")) start(false);
+});
+// Hidden tab: the music pauses with it.
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) music.stop();
+  else if (inGame() && !over) music.start();
+});
+
+// ---------- sound and music (synthesised, no files) ----------
+let ctx = null;
+const sound = (() => {
+  function tone(freq, at, len, type = "sine", vol = .18) {
+    const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + at;
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + .01);
+    g.gain.exponentialRampToValueAtTime(.001, t + len);
+    o.connect(g).connect(ctx.destination);
+    o.start(t); o.stop(t + len + .02);
+  }
+  const ok = () => settings.sound === "on" && ctx;
+  return {
+    // Only ever created inside a tap, so the browser lets it play.
+    unlock() {
+      try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === "suspended") ctx.resume(); } catch {}
+    },
+    place() { if (ok()) { tone(220, 0, .09, "triangle", .22); tone(330, .01, .06, "sine", .08); } },
+    clear(n, combo) {
+      if (!ok()) return;
+      const base = 440 * Math.pow(2, Math.min(combo - 1, 8) / 12);
+      for (let k = 0; k < 2 + n; k++) tone(base * Math.pow(2, [0, 4, 7, 12, 16, 19, 24][k % 7] / 12), k * .06, .25, "sine", .14);
+    },
+    over() { if (ok()) [392, 330, 262, 196].forEach((f, k) => tone(f, k * .14, .3, "triangle", .16)); },
+  };
+})();
+
+// A soft arpeggio over C – Am – F – G, scheduled a little ahead so it never stutters.
+const music = (() => {
+  const CHORDS = [[60, 64, 67], [57, 60, 64], [53, 57, 60], [55, 59, 62]];
+  const STEP = 0.3, ORDER = [0, 1, 2, 1, 0, 1, 2, 1];
+  let timer = null, out = null, next = 0, step = 0;
+  const hz = m => 440 * Math.pow(2, (m - 69) / 12);
+  function note(m, t, len, vol, type) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.value = hz(m);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + .02);
+    g.gain.exponentialRampToValueAtTime(.001, t + len);
+    o.connect(g).connect(out);
+    o.start(t); o.stop(t + len + .05);
+  }
+  function tick() {
+    while (next < ctx.currentTime + 0.4) {
+      const chord = CHORDS[(step >> 3) % 4], k = step % 8;
+      note(chord[ORDER[k]] + (k >= 4 ? 12 : 0), next, .5, .35, "triangle");
+      if (k === 0 || k === 4) note(chord[0] - 24, next, 1.1, .5, "sine");
+      next += STEP; step++;
+    }
+  }
+  return {
+    start() {
+      if (timer || settings.music !== "on" || !ctx || document.hidden) return;
+      out = ctx.createGain();
+      out.gain.value = 0.0001;
+      out.gain.exponentialRampToValueAtTime(0.07, ctx.currentTime + 1);
+      const lp = ctx.createBiquadFilter();
+      lp.type = "lowpass"; lp.frequency.value = 1800;
+      out.connect(lp).connect(ctx.destination);
+      next = ctx.currentTime + 0.1;
+      tick();
+      timer = setInterval(tick, 100);
+    },
+    stop() {
+      if (!timer) return;
+      clearInterval(timer); timer = null;
+      const o = out;
+      o.gain.cancelScheduledValues(ctx.currentTime);
+      o.gain.setValueAtTime(o.gain.value, ctx.currentTime);
+      o.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.3);
+      setTimeout(() => o.disconnect(), 400);
+    },
+  };
+})();
+
+// ---------- boot ----------
+buildSwatches();
+applySettings();
+if (!load()) grid = null;
+show("menu");
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/blockgame-sw.js", { scope: "/blockgame" }).catch(() => {});
+window.BLOCKS = {
+  get grid() { return grid; }, get pieces() { return pieces; }, get score() { return score; },
+  get dealt() { return dealt; }, get rigAt() { return rigAt; }, settings, place, setSetting,
+};
+</script>
+</body>
+</html>

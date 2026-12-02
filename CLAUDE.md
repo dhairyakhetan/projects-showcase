@@ -388,6 +388,31 @@ next.config.ts                experimental.globalNotFound + file tracing for /po
     fonts into those functions (`outputFileTracingIncludes`). Plain `/poker` keeps
     `og.png`. Table codes skip a blocklist of rude words (`BAD` in `net.js`; "NAZI" came up
     in testing).
+- `/blockgame` is a block puzzle (added 2 Dec 2026, from a screenshot he sent): an 8×8 board,
+  three pieces to drag on, full rows and columns clear, combos and a best score. One self-contained
+  file, `src/app/blockgame/page.html` (served by `route.ts`, outside the portfolio chrome, unlisted;
+  ⌘K → "Play blocks"). The menu is just Play / New game / Options / back to the site.
+  - **Modes** (Options, he asked for exactly these three): **Normal** deals random sets, steered
+    toward ones that can all be placed. **Rigged** plays normally, then from a random set between
+    the 5th and 8th (counted from when it was picked) deals only the big awkward pieces, choosing the
+    set that fits worst — a greedy bot loses within 1–3 sets of the turn. **Satisfying** deals the
+    pieces that finish the most lines and, if what's left can't go anywhere, swaps it for what fits,
+    so you can't lose (300-move bot runs never ended). The table shows the mode under the combo
+    when it isn't Normal.
+  - **Pause** (the ‖ button or Escape): Resume, Restart, Options, Quit. Options: mode, music, sounds,
+    background (Night/Plum/Forest/Dark) and block colours (Bright/Pastel/Neon/Ocean). Grid cells hold
+    a colour *number*, so changing the palette recolours a game in progress. Music and sounds are
+    synthesised (Web Audio, created on the first tap); music only plays on the game screen.
+  - **Laptop and phone**: upright screens stack board over pieces; anything wider than 5:4 puts the
+    pieces in a column beside the board (bigger board on laptops). Checked at 1440×900, 1366×768,
+    390×664, 844×390 and 360×600. On touch the dragged piece rides above the finger.
+  - **Offline**: `public/blockgame-sw.js` (scope `/blockgame`) caches the page and icons,
+    network-first, so updates land at once and it still opens with no connection; bump `CACHE` if an
+    icon changes. `public/blockgame/` holds the manifest and icons (installable). Settings, best score
+    and the game in progress are in `localStorage` (`blocks-settings`, `blocks-best`, `blocks-game`).
+  - Link preview: `src/app/blockgame/og.png/route.tsx`, a board drawn in the game's colours.
+  - Test with Playwright: `window.BLOCKS` exposes `grid`, `pieces`, `place(i, [r, c])` and
+    `setSetting(key, value)`.
 - `/Japan2026` (a trip planner) was taken down on 22 Oct 2026 at his request; it
   now 404s. `public/japan-sw.js` is a kill switch for its old offline worker:
   it deletes the saved copy on devices and unregisters. Delete it after a few

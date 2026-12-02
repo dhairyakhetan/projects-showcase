@@ -128,6 +128,13 @@ export default function CommandPalette() {
         run: () => window.location.assign("/poker"),
       },
       {
+        id: "action-blocks",
+        label: "Play blocks",
+        hint: "a puzzle game",
+        group: "Actions",
+        run: () => window.location.assign("/blockgame"),
+      },
+      {
         id: "action-intro",
         label: "Replay the intro",
         hint: "the loading dock",
