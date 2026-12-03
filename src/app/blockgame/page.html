@@ -97,7 +97,7 @@
   @keyframes pop { 0% { transform: scale(1); filter: brightness(1.6); } 100% { transform: scale(0); opacity: 0; } }
 
   #tray { grid-area: tray; height: calc(var(--b) * .4); display: grid; grid-template-columns: repeat(3, 1fr); }
-  .slot { display: grid; place-items: center; }
+  .slot { display: grid; place-items: center; align-self: stretch; cursor: grab; }
   .piece { display: grid; gap: 1px; cursor: grab; transition: opacity .2s var(--ease); }
   .piece .blk { width: calc(var(--cell) * .5 - 1px); height: calc(var(--cell) * .5 - 1px); border-radius: 3px; }
   .piece.dead { opacity: .35; }
@@ -505,7 +505,6 @@ function drawTray(fresh) {
       b.style.cssText = `--c:${col(p.color)};grid-row:${r + 1};grid-column:${c + 1}`;
       el.appendChild(b);
     }
-    el.addEventListener("pointerdown", e => startDrag(e, i, el));
     slot.appendChild(el);
   });
   document.querySelectorAll(".slot").forEach((slot, i) => {
@@ -535,6 +534,10 @@ function floatText(text, color, size, y) {
 
 // ---------- dragging ----------
 let drag = null;
+// The whole slot is the grip, so a small piece can be picked up from anywhere in its box.
+document.querySelectorAll(".slot").forEach((slot, i) => slot.addEventListener("pointerdown", e => {
+  if (slot.firstChild) startDrag(e, i, slot.firstChild);
+}));
 
 function metrics() {
   const a = cellEls[0].getBoundingClientRect(), b = cellEls[1].getBoundingClientRect();

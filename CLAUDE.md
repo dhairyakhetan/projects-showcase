@@ -424,6 +424,7 @@ next.config.ts                experimental.globalNotFound + file tracing for /po
     combo, rigged counters; written after every move, deleted at game over). **Reopening the page
     with a game in progress lands on that board, paused**; leaving the tab or app pauses it too.
     (On 2 Dec he briefly asked for only the best score to be stored, then asked for all three.)
+  - **Pieces are picked up by their whole slot** (a third of the tray), not just the drawn blocks, so small ones are easy to grab on a phone (`pointerdown` is on each `.slot`).
   - **iPhone press-and-hold** does nothing on the page: everything is `user-select: none` with no
     touch callout, and `touchstart` is default-prevented except on buttons, links and the options
     card (so taps and its scroll still work); `contextmenu` and `selectstart` are blocked too.
