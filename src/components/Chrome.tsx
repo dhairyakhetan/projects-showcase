@@ -7,8 +7,6 @@ import { motion } from "framer-motion";
 import CommandPalette, { openPalette } from "@/components/CommandPalette";
 import CustomCursor from "@/components/CustomCursor";
 import { fileTag } from "@/components/Eyebrow";
-import LiquidTransition from "@/components/LiquidTransition";
-import LoadingDock from "@/components/LoadingDock";
 import Roll, { HoverRoll } from "@/components/Roll";
 import ShaderField from "@/components/ShaderField";
 import ShortcutKey from "@/components/ShortcutKey";
@@ -136,9 +134,8 @@ function SoundToggle({ className = "" }: { className?: string }) {
 
 /**
  * Everything that persists across pages: the dot field, cursor, palette,
- * loading dock, page transitions, header tabs and status bar. Mounted once in
- * the root layout, so a page swap replaces only the content between the
- * header and the status bar.
+ * header tabs and status bar. Mounted once in the root layout, so a page
+ * swap replaces only the content between the header and the status bar.
  */
 export default function Chrome({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -164,8 +161,6 @@ export default function Chrome({ children }: { children: React.ReactNode }) {
       <ShaderField className="pointer-events-none fixed inset-x-0 top-0 h-lvh w-full" />
       <CustomCursor />
       <CommandPalette />
-      <LoadingDock />
-      <LiquidTransition />
 
       <header className="sticky top-0 z-40 border-b border-rule bg-bg/85 backdrop-blur-md">
         <div className="flex h-14 items-stretch lg:h-16">
@@ -203,8 +198,8 @@ export default function Chrome({ children }: { children: React.ReactNode }) {
       </header>
 
       {/* overflow-x: clip, not hidden — clip makes no scroll container, so the
-          sticky project stack still sticks, while the ferrofluid's overhang
-          can't widen the page on a phone. */}
+          sticky project stack still sticks, while nothing that overhangs
+          can widen the page on a phone. */}
       <main className="relative z-10 mx-auto w-full max-w-[1440px] overflow-x-clip px-5 pb-[calc(var(--status-h)+3rem)] pt-10 md:px-10 md:pt-14 xl:px-[72px]">
         {children}
       </main>

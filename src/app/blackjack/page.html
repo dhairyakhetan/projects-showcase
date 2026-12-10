@@ -69,18 +69,19 @@
   #ask button[type=submit]:hover { color: var(--bg); }
   #stage { position: relative; flex: 1; min-height: 0; background: #06120a; }
   #game { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; outline: none; }
-  #loading { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center; background: #06120a; transition: opacity .35s; }
-  /* once it has faded it must not catch clicks: the skip link used to sit invisibly over the middle of the game */
-  #loading.done { opacity: 0; pointer-events: none; visibility: hidden; transition: opacity .35s, visibility 0s .35s; }
+  /* loading: the game's name, a hairline bar that follows the real downloads, and a percentage (same on all three games) */
+  #loading { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; padding: 24px; background: #06120a; transition: opacity .32s cubic-bezier(.22, 1, .36, 1), visibility 0s .32s; }
+  #loading.done { opacity: 0; visibility: hidden; pointer-events: none; }
   #loading.done * { pointer-events: none !important; }
-  #loading h1 { margin: 0; font: 400 clamp(28px, 6vw, 44px)/1 Georgia, "Times New Roman", serif; color: #f2d07a; letter-spacing: .02em; }
-  #track { width: min(320px, 70vw); height: 3px; background: #1a2a20; }
-  #bar { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
-  #status { margin: 0; font-size: 12px; color: var(--dim); min-height: 1.4em; }
-  #skip { margin-top: 6px; font: 12px var(--mono); color: var(--fg); background: transparent; border: 1px solid var(--line); padding: 9px 16px; cursor: pointer; opacity: 0; pointer-events: none; transition: opacity .35s, background .15s, color .15s, border-color .15s; }
-  #skip.show { opacity: 1; pointer-events: auto; }
-  #skip:hover, #skip:focus-visible { background: var(--accent); color: var(--bg); border-color: var(--accent); outline: none; }
-  #loading.failed #bar { background: #e5604d; }
+  .ld { width: min(240px, 64vw); display: grid; gap: 14px; animation: ld-in .42s cubic-bezier(.22, 1, .36, 1) both; transition: transform .32s cubic-bezier(.22, 1, .36, 1); }
+  #loading.done .ld { transform: translateY(-6px); }
+  .ld-name { margin: 0; font: 400 30px/1 Georgia, "Times New Roman", serif; letter-spacing: -.01em; color: var(--fg); }
+  .ld-track { height: 1px; overflow: hidden; background: rgba(232, 230, 220, .14); }
+  #bar { height: 100%; background: var(--accent); transform: scaleX(0); transform-origin: left; transition: transform .28s cubic-bezier(.22, 1, .36, 1); }
+  .ld-meta { display: flex; justify-content: space-between; margin: 0; font: 11px/16px var(--mono); font-variant-numeric: tabular-nums; color: var(--dim); }
+  .ld-meta b { font-weight: 400; color: var(--accent); }
+  @keyframes ld-in { from { opacity: 0; transform: translateY(6px); } }
+  @media (prefers-reduced-motion: reduce) { .ld { animation: none; } #loading.done .ld { transform: none; } }
   #app:fullscreen header { display: none; }
   /* a phone held upright gets the whole height (every screen has an upright layout) */
   @media (orientation: portrait) and (max-width: 700px) and (pointer: coarse) { header { height: 40px; } .tab, .ctl b, .swap em, .swap span { display: none; } }
@@ -114,12 +115,13 @@
         <div class="row"><button type="button" id="askx">cancel</button><button type="submit">ok</button></div>
       </form>
     </div>
-    <div id="loading" role="status">
-      <h1>Blackjack</h1>
-      <div id="track"><div id="bar"></div></div>
-      <p id="status">Loading ...</p>
-      <button id="skip" type="button">Skip loading?</button>
-      <noscript><p>This game needs JavaScript.</p></noscript>
+    <div id="loading" role="status" aria-label="Loading Blackjack">
+      <div class="ld">
+        <p class="ld-name">Blackjack</p>
+        <div class="ld-track"><div id="bar"></div></div>
+        <p class="ld-meta"><span><b>dk</b>_</span><span id="pct">0%</span></p>
+        <noscript><p>This game needs JavaScript.</p></noscript>
+      </div>
     </div>
   </div>
 </div>

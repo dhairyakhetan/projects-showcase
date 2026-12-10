@@ -139,34 +139,27 @@ document.addEventListener("fullscreenchange", fit);
 fit();
 
 // ------------------------------------------------------------------ loading
-// The bar follows the real downloads but never runs ahead of a steady ~2.2 s
-// pace, so it reads as a loading screen rather than a flash. At the halfway
-// mark "Skip loading?" appears: the menu opens at once and the rest of the
-// artwork keeps arriving behind it.
-const MIN_SECONDS = 2.2;
-let real = 0, opened = false, shown = 0;
-const t0 = performance.now();
+// The bar follows the real downloads of what the menu needs, and the menu opens
+// the moment that has arrived; the felts and the walk-in keep streaming in behind it.
+let opened = false;
+const kb = (files) => files.reduce((a, f) => a + f[2], 0);
+const share = kb(assets.order.filter((f) => f[3])) / kb(assets.order);
+const progress = (p) => {
+  $("bar").style.transform = `scaleX(${p})`;
+  $("pct").textContent = `${Math.round(p * 100)}%`;
+};
 const open = () => {
   if (opened) return;
   opened = true;
+  progress(1);
   $("loading").classList.add("done");
   app.goto("menu");
   const invite = new URLSearchParams(location.search).get("table");        // an invite link: /blackjack?table=MOKA
   if (/^[a-z]{4}$/i.test(invite || "")) app.playOnline({ code: invite.toUpperCase() });
 };
-const { all } = assets.load((p) => { real = p; });
-all.then(() => { real = 1; registerWorker(); });
-const tick = () => {
-  if (opened) return;
-  shown = Math.max(shown, Math.min(real, (performance.now() - t0) / 1000 / MIN_SECONDS));
-  $("bar").style.width = `${Math.round(shown * 100)}%`;
-  $("status").textContent = shown < 0.5 ? "Dealing the cards ..." : shown < 0.95 ? "Shuffling the deck ..." : "Pouring the chips ...";
-  if (shown >= 0.5) $("skip").classList.add("show");
-  if (shown >= 1) { setTimeout(open, 150); return; }
-  requestAnimationFrame(tick);
-};
-requestAnimationFrame(tick);
-$("skip").addEventListener("click", open);
+const { essential, all } = assets.load((p) => { if (!opened) progress(Math.min(1, p / share)); });
+essential.finally(open);
+all.then(registerWorker);
 // until every image has arrived, keep repainting so late artwork shows up by itself
 const ticker = setInterval(() => { app.invalidate(); if (Object.keys(assets.img).length >= 12) clearInterval(ticker); }, 250);
 

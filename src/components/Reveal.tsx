@@ -20,7 +20,7 @@ interface RevealProps {
   className?: string;
 }
 
-export function Reveal({ children, delay = 0, y = 18, className }: RevealProps) {
+export function Reveal({ children, delay = 0, y = 10, className }: RevealProps) {
   const style = {
     "--reveal-delay": `${delay}ms`,
     "--rise-from": `${y}px`,

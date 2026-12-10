@@ -139,7 +139,7 @@ export default function AboutPanel() {
         </Reveal>
       </div>
 
-      <Reveal delay={200} y={24}>
+      <Reveal delay={200}>
         <Facts />
       </Reveal>
     </section>

@@ -88,7 +88,7 @@ export default function QualificationPanel() {
           </div>
         </Reveal>
 
-        <Reveal delay={240} y={24}>
+        <Reveal delay={240}>
           {/* Re-keyed so each entry arrives rather than swapping in place. */}
           <div
             key={current}

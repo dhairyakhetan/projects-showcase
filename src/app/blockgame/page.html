@@ -36,6 +36,19 @@
     --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   }
+  /* loading: the game's name, a hairline bar and a percentage (same on all three games); this page has nothing to download, so it only fades into the game */
+  #loading { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 24px; background: var(--bg); transition: opacity .32s cubic-bezier(.22, 1, .36, 1), visibility 0s .32s; }
+  #loading.done { opacity: 0; visibility: hidden; pointer-events: none; }
+  #loading.done * { pointer-events: none !important; }
+  .ld { width: min(240px, 64vw); display: grid; gap: 14px; animation: ld-in .42s cubic-bezier(.22, 1, .36, 1) both; transition: transform .32s cubic-bezier(.22, 1, .36, 1); }
+  #loading.done .ld { transform: translateY(-6px); }
+  .ld-name { margin: 0; font: 500 30px/1 var(--font); letter-spacing: -.01em; color: var(--ink); }
+  .ld-track { height: 1px; overflow: hidden; background: var(--rim); }
+  #bar { height: 100%; background: var(--accent); transform: scaleX(0); transform-origin: left; transition: transform .28s cubic-bezier(.22, 1, .36, 1); }
+  .ld-meta { display: flex; justify-content: space-between; margin: 0; font: 11px/16px var(--mono); font-variant-numeric: tabular-nums; color: var(--mute); }
+  .ld-meta b { font-weight: 400; color: var(--accent); }
+  @keyframes ld-in { from { opacity: 0; transform: translateY(6px); } }
+  @media (prefers-reduced-motion: reduce) { .ld { animation: none; } #loading.done .ld { transform: none; } }
   * { box-sizing: border-box; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   html, body {
     margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none;
@@ -184,6 +197,14 @@
 </style>
 </head>
 <body>
+<div id="loading" role="status" aria-label="Loading Blocks">
+  <div class="ld">
+    <p class="ld-name">Blocks</p>
+    <div class="ld-track"><div id="bar"></div></div>
+    <p class="ld-meta"><span><b>dk</b>_</span><span id="pct">0%</span></p>
+    <noscript><p>This game needs JavaScript.</p></noscript>
+  </div>
+</div>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="trophy" viewBox="0 0 24 24"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></symbol>
@@ -941,6 +962,12 @@ if (load()) {
   grid = null;
   show("menu");
 }
+// Everything is already here, so the loading screen fills and fades straight into the first frame.
+requestAnimationFrame(() => requestAnimationFrame(() => {
+  $("bar").style.transform = "scaleX(1)";
+  $("pct").textContent = "100%";
+  $("loading").classList.add("done");
+}));
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/blockgame-sw.js", { scope: "/blockgame" }).catch(() => {});
 window.BLOCKS = {
   get grid() { return grid; }, get pieces() { return pieces; }, get score() { return score; },

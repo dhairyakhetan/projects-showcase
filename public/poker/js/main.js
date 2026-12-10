@@ -103,30 +103,24 @@ document.addEventListener("fullscreenchange", fit);
 fit();
 
 // ------------------------------------------------------------------ loading
-const MIN_SECONDS = 1.6;
-let real = 0, opened = false, shown = 0;
-const t0 = performance.now();
+// The bar follows the real downloads; the lobby opens the moment they're in
+// (an invite link goes straight to a table, so the felt is waited for too).
+let opened = false;
+const progress = (p) => {
+  $("bar").style.transform = `scaleX(${p})`;
+  $("pct").textContent = `${Math.round(p * 100)}%`;
+};
 const open = () => {
   if (opened) return;
   opened = true;
+  progress(1);
   $("loading").classList.add("done");
   app.goto("lobby");
   const code = new URLSearchParams(location.search).get("table");
   if (/^[a-z]{4}$/i.test(code || "")) app.openTable({ code });
 };
-const { all } = assets.load((p) => { real = p; });
-all.then(() => { real = 1; });
-const tick = () => {
-  if (opened) return;
-  shown = Math.max(shown, Math.min(real, (performance.now() - t0) / 1000 / MIN_SECONDS));
-  $("bar").style.width = `${Math.round(shown * 100)}%`;
-  $("status").textContent = shown < 0.5 ? "Dealing the cards ..." : shown < 0.95 ? "Shuffling the deck ..." : "Stacking the chips ...";
-  if (shown >= 0.5) $("skip").classList.add("show");
-  if (shown >= 1) { setTimeout(open, 150); return; }
-  requestAnimationFrame(tick);
-};
-requestAnimationFrame(tick);
-$("skip").addEventListener("click", open);
+const { all } = assets.load((p) => { if (!opened) progress(p); });
+all.finally(open);
 const ticker = setInterval(() => { app.invalidate(); if (assets.order.every(([n]) => assets.img[n] || n === "atlas")) clearInterval(ticker); }, 250);
 
 // ------------------------------------------------------------------ top bar

@@ -74,12 +74,9 @@ src/app/
     opengraph-image.tsx       link preview for every portfolio page
   api/repos/route.ts          same-origin JSON for the full repo list
   product-funny/              STRATA fridge concept: strata.html served as-is
-src/middleware.ts             hard refresh → replay the loading dock
 src/lib/                      content, featured, repos, tech, og, theme, fonts, metadata,
-                              intro (dock flags), prepaint, sound (Web Audio), gl (shader
-                              helpers), cursor-pull
-src/components/               Chrome, panels/, LoadingDock, LiquidTransition, Ferrofluid,
-                              FerroBlob, Roll, cursor, etc.
+                              prepaint, sound (Web Audio), ferro (the three.js drop)
+src/components/               Chrome, panels/, FerroBlob, Roll, cursor, etc.
 src/og-fonts/                 TTFs for the OG images
 cloudflare/worker.js          committed copy of the deployed worker (+ tests)
 public/                       me.webp, favicons, card images
@@ -194,8 +191,8 @@ next.config.ts                experimental.globalNotFound + file tracing for /po
     The chip rack is dynamic (`rackWindow` in `engine.js`): above $100k the $5 and $25 chips
     drop off and $10K / $50K appear on the right, and so on up; big chips are drawn
     procedurally (`drawChip` in `assets.js`).
-  - The loading overlay's invisible "Skip loading?" button used to swallow clicks after
-    loading (`#loading.done` and everything in it now take no pointer events) — on both pages.
+  - A faded loading overlay must never catch clicks (an invisible "Skip loading?" button once
+    swallowed them): `#loading.done` and everything in it take no pointer events.
   - **The "freeze after creating a table" bug (fixed 29 Nov 2026)**: an edit duplicated a block
     of `core.js`, and the later copy held the *old* `_drawModal()`, which assumed a popup was
     open. Closing the last popup (Create → chips → table) made it throw while drawing the
@@ -223,10 +220,15 @@ next.config.ts                experimental.globalNotFound + file tracing for /po
     closing mid-hand finishes it with basic strategy (`emergencyFinish`).
   - **Sound** is Web Audio on his wav files (`sound.js`); the context is created on
     the first gesture.
-  - **Loading**: a loading screen with a steady ~2.2 s bar that follows the real
-    downloads; **"Skip loading?"** appears at the halfway mark and opens the menu at
-    once while the rest of the artwork streams in (scenes draw nothing for an image
-    that hasn't arrived, and Play waits for the artwork it needs).
+  - **Loading** (10 Dec 2026, one design on all three games — blackjack, poker, blocks): the
+    game's name, a 1 px bar (`transform: scaleX`, never `width`) and a percentage, then the
+    overlay fades up and away into the game. No minimum time and no skip button — he wanted
+    it clean with no lag. Blackjack opens as soon as the menu's artwork (`essential` in
+    `assets.js`) is in, the bar measuring just that share; felts and the walk-in stream in
+    behind (scenes draw nothing for an image that hasn't arrived, and Play waits for what it
+    needs). Poker waits for its whole, smaller list, since an invite link goes straight to a
+    table. The block game has nothing to download, so its overlay fills and fades on the
+    first frame.
   - **Top bar** (in `page.html`): `dk_` tile, bordered "back to the site", an
     active-tab chip (`06 Blackjack.js`, the portfolio header's look), a dim second tab
     `07 Poker.js` that switches games (`.swap`; poker's bar has the mirror one, and its lobby a
@@ -512,46 +514,23 @@ An editor, not a brochure. Based on a Claude Design canvas he provided.
 - Kinetic name letters react to the pointer (idle-stops); "say hi" is magnetic.
 - **Rolling text** (`Roll.tsx`): text that changes rolls each changed character
   up and out while the new one rolls in from below — the clock, the "I build …"
-  words, the dock's counter, copy-link and sound labels. `<HoverRoll>` flips a
+  words, copy-link and sound labels. `<HoverRoll>` flips a
   label over itself on hover (tabs, CTAs). Plain text between rolls.
-- **Liquid button** (`Ferrofluid.tsx` + `lib/liquid.ts`) — only on *one main
-  button* per view (home's "see projects", the dock's "let's go"). He asked for
-  *actual* liquid, "very smooth", and said not to conserve — so it's a real
-  particle fluid (Clavet et al. double-density relaxation: pressure, surface
-  tension, viscosity), ~0.85 particles per px of button perimeter (cap 1100),
-  run at 120 fixed substeps a second, continuously while on screen. `volume`
-  scales the amount; `pour` lets it fall in from above as one stream on first
-  appearance instead of starting coated (each batch fills exactly the gap the
-  last fell, or it froths). Phones cap at 1300 particles, desktop 2200. Extra forces:
-  a spring to a band just outside the button's edge, a clockwise current round
-  it, a little gravity (drips), the button as a solid, and the cursor as a magnet
-  that holds its drop but stops recruiting once the drop has ~8% of the liquid
-  (otherwise the whole pool follows). Click splashes it. The drop drags the drawn
-  cursor toward the button (`lib/cursor-pull.ts` → `CustomCursor`).
-  Rendering (WebGL2): each particle is splatted as a gaussian into a half-float
-  texture, then one pass thresholds that field into the surface (anti-aliased
-  with `fwidth`), takes its slope as the normal, and shades glossy black with an
-  accent rim. Tune it offline: the sim is pure TS, so step it in Node and render
-  frames with numpy/PIL — headless Chromium's software GPU runs it ~15× slow-mo.
-  Gotchas that broke it once: never step it while the canvas or button has no
-  size (the dock's button is `display: none` until ready — it seeded around a
-  zero box and exploded); size from `clientWidth`, not the transformed rect;
-  re-seed if the button changes size a lot. Its canvas overhangs the button by
-  `reach`, which is why `<main>` is `overflow-x: clip` (not hidden — hidden would
-  break the sticky stack).
-- **Ferrofluid blob** (`FerroBlob.tsx`) — the home page's right column: a
-  raymarched drop whose spikes (a spherical Fibonacci lattice, nearest spike in
-  O(1)) lean toward the pointer; click to kick it (with a sound). Waits for the
-  dock to finish, then wakes. Idle-stops; static under reduced motion; CSS sphere
-  if WebGL is missing.
-- **Liquid page transitions** (`LiquidTransition.tsx`) — a plain left-click on a
-  link to one of the five pages floods the screen with black ferrofluid (spiky as
-  it rises), changes route underneath, then drains upward with drips. It works by
-  `preventDefault` in a capture listener, which Next's `<Link>` respects. Skipped
-  for new-tab clicks, outside links, back/forward and reduced motion.
+- **Ferrofluid drop** (`FerroBlob.tsx` + `lib/ferro.ts`, rebuilt in three.js on 10 Dec
+  2026) — the home page's right column: a glossy black mesh (welded icosphere,
+  `MeshPhysicalMaterial` with clearcoat, lit by `RoomEnvironment`, a thin accent rim
+  light) whose spikes rise toward the pointer and sink back when it leaves; click to
+  kick it (with a sound). Spikes are a Fibonacci lattice; each vertex is tied to its
+  nearest spike once at start, so a frame sets ~160 heights and one multiply per
+  vertex. three.js is `import()`ed after the page is up and the drop fades in on its
+  first frame. Idle-stops; static under reduced motion; CSS sphere if WebGL is missing.
+- **Removed on 10 Dec 2026, at his request** ("remove the loading page entirely along
+  with all of that fluid bs"): the loading dock (the theatrical intro), the particle
+  liquid round the main buttons and the liquid page floods. Don't bring them back.
+  Page swaps are just `.panel-enter`; entrances are the CSS `rise` (transform and
+  opacity only, one ease-out curve).
 - **Sound** (`lib/sound.ts`) — every sound is synthesised with Web Audio, no
-  files: a click on presses, a woosh + sub boom for "let's go", a slosh for page
-  floods, a gloop for poking the blob. The AudioContext is only created inside a
+  files: a click on presses and a gloop for poking the blob. The AudioContext is only created inside a
   user gesture (otherwise Chrome warns). On by default once allowed; mute is
   remembered (`localStorage.sound`).
 
@@ -570,42 +549,11 @@ The rule for copy: **plain words carry the meaning, code is flavour.** A page is
 "packing your message ...... done" keep it nerdy without anyone needing to know
 what `ls` means.
 
-## Loading dock (the intro)
-
-A big, theatrical loading screen (`LoadingDock.tsx`) — hazard tape, a scan line,
-a rolling fake transfer rate, a giant percentage that's also a **tank** (outlined
-digits filling with liquid, a wave rolling on its surface — two copies of the
-number, the top one masked to `--level`, a registered `@property` so it
-transitions), a log where each line runs a tiny meter then rolls to its result,
-and a segment meter. At 100% the tank drains while the liquid **pours** onto one
-giant **let's go** button (`volume={2}` — he asked for more liquid there). Pressing it: woosh,
-the button sinks into the screen, everything warps outward, and the site opens
-through a hole where the button went (`--hole` is a registered `@property`).
-
-- **Skippable**: click anywhere or press Space (or Escape) to leave now; a plain text line at the bottom says
-  so and has a quiet **always skip** link
-  (`localStorage["intro-skip"]`, checked by the pre-paint script so it never shows);
-  ⌘K has "Always skip the intro" / "Show the intro when the site opens", and "Replay the
-  intro" still works either way.
-- **Once per visit**: the first load in a tab (`sessionStorage["intro-seen"]`),
-  and again on a **hard refresh** — `middleware.ts` sees `Cache-Control: no-cache`
-  on a document request (Next's RSC/prefetch fetches excluded) and sets a
-  short cookie that the pre-paint script reads. Normal refreshes skip it.
-  ⌘K → "Replay the intro" brings it back on demand.
-- It's in the server HTML and shown by CSS off `<html data-intro>`, set by the
-  blocking script in `lib/intro.ts` — so it's there at first paint, and no-JS
-  visitors and crawlers never get it. If the page never hydrates, the script
-  lifts it after 15 s rather than leaving a wall up.
-- While it's up, header/main/footer are `inert`. Enter or Escape works the button.
-- Nothing is really loading; the lines say so, more or less. Keep them tied to
-  real things on the site (the magazine, the six shell arcs, the dots…), not
-  generic jokes.
-
 ## Pages
 
 - **Home** — serif name (`Dhairya` / *Khetan.*), "I build …" with the last word
-  rolling between `home.typed`, blurb, then the ferrofluid "see projects" button
-  and a magnetic "say hi". Right side: the ferrofluid blob, captioned "fig. 01".
+  rolling between `home.typed`, blurb, then a "see projects" button and a
+  magnetic "say hi". Right side: the ferrofluid blob, captioned "fig. 01".
 - **About** — "A student first. A programmer *every other hour.*", a JEE mode /
   code mode toggle (opens on JEE), and the photo beside a plain fact list (no
   "favourite project" row — removed at his request, 15 Nov 2026).
@@ -687,8 +635,6 @@ There's no test runner in the repo beyond the worker suite. Before pushing:
 2. `npx next start -p <port>` and drive it with Playwright (install with
    `npm install --no-save playwright`; Chromium is at
    `/opt/pw-browsers/chromium-1194/chrome-linux/chrome` in Claude's sandbox).
-   Skip the loading dock with `sessionStorage.setItem("intro-seen", "1")` in an
-   init script, or it covers the page for ~4 s and waits for a click.
    The shaders need WebGL: launch Chromium with
    `--use-angle=swiftshader --enable-unsafe-swiftshader`. That's a software GPU
    and very slow — a screenshot can time out while a shader is animating, so

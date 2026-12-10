@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import FerroBlob from "@/components/FerroBlob";
-import Ferrofluid from "@/components/Ferrofluid";
 import KineticName from "@/components/KineticName";
 import Magnetic from "@/components/Magnetic";
 import { Reveal } from "@/components/Reveal";
@@ -61,12 +60,9 @@ export default function HomePanel() {
 
         <Reveal delay={340}>
           <div className="flex flex-wrap items-center gap-3.5">
-            {/* The one button the ferrofluid guards. */}
-            <Ferrofluid reach={220}>
-              <Link href="/projects" data-cursor-label="go" className="btn btn-primary">
-                <HoverRoll text="see projects" /> <span aria-hidden className="nudge">→</span>
-              </Link>
-            </Ferrofluid>
+            <Link href="/projects" data-cursor-label="go" className="btn btn-primary">
+              <HoverRoll text="see projects" /> <span aria-hidden className="nudge">→</span>
+            </Link>
             <Magnetic strength={6}>
               <Link href="/contact" data-cursor-label="hi" className="btn btn-ghost">
                 <HoverRoll text="say hi" />
@@ -76,7 +72,7 @@ export default function HomePanel() {
         </Reveal>
       </div>
 
-      <Reveal delay={220} y={24}>
+      <Reveal delay={220}>
         <figure className="mx-auto flex w-full max-w-[520px] flex-col items-center gap-2">
           <FerroBlob />
           <figcaption className="text-center text-[11px] text-faint">

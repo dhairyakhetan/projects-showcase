@@ -196,7 +196,7 @@ export default function ContactPanel() {
         </Reveal>
       </div>
 
-      <Reveal delay={220} y={24}>
+      <Reveal delay={220}>
         <Composer />
       </Reveal>
     </section>
