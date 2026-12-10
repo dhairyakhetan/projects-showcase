@@ -236,6 +236,31 @@ export const projects = {
       // a wide one crops only the bottom, never the arcs at the top.
       imagePosition: "23% 0%",
     },
+    {
+      name: "lunadine",
+      title: "Luna Dine",
+      subtitle: "A moonlit website for a restaurant in Howrah",
+      kind: "website · 2026",
+      blurb:
+        "The website for Luna Dine, a new multicuisine restaurant on Salkia School Road in " +
+        "Howrah: Chinese, tandoor, Bengali, Thai and Korean under one roof. Two pages: a home " +
+        "page that walks you through the room under a starry sky, and the full menu, which is " +
+        "what the QR code on every table opens. The owner asked for fast, smooth and " +
+        "impressive, so both pages are pre-built, and the menu switches between veg and " +
+        "non-veg without losing your place.",
+      outcome: "244 dishes in 16 sections, one scan away from every table.",
+      tech: ["nextjs", "react", "typescript"],
+      repo: null,
+      homepage: "https://luna-dine.vercel.app",
+      // Its own share image, recomposed square so the card's frame keeps both
+      // the logo and the lit arch.
+      image: "/luna-dine.webp",
+      imageAlt:
+        "The Luna Dine logo and its cuisines on a starry night sky, above a gold arch " +
+        "framing the restaurant's painted Pichwai walls, with a full moon beside it.",
+      imageBackground: null,
+      imagePosition: "50% 40%",
+    },
   ],
 
   /** Never shown in the full list either, by exact repo name. */

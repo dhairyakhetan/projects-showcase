@@ -25,6 +25,13 @@ odd until you know what broke last time.
   simulation of the Archer 155 mm howitzer firing MRSI, physics built from BAE's
   published figures. Lives on this site at `/archer-mrsi` (copied 2 Dec 2026 from the private repo `archer-mrsi-simulator`; the old `archer-mrsi.vercel.app` is no longer linked); no repo button. The
   card copy and the image's alt text are his, word for word.
+- **Third featured: Luna Dine** (website, 2026, added 10 Dec 2026) — the site of a new
+  multicuisine restaurant in Salkia, Howrah: home page and the QR menu. Repo
+  `dhairyakhetan/lunadine`, live at `https://luna-dine.vercel.app`; the card links the site
+  only. Its picture, `public/luna-dine.webp`, is the restaurant's own share image
+  (`og-home.jpg`) recomposed square (logo and cuisines on top, the lit arch and moon below)
+  from the same brand SVGs, fonts and photo, because the wide original lost either the logo
+  or the arch in the card's frame.
 - Older repos (secondary, pinned at the top of the full repo list; written out in
   `projects.older`, which is also the fallback list):
   - `shoppy` — storefront for his mother's Tanjore art
@@ -571,7 +578,7 @@ what `ls` means.
   (`--item-h`, measured in `FeaturedStack`) — otherwise the next card covered its
   visit button before it was ever on screen (Archer is ~710px; 1366×768 laptops).
   Copy measure is 56ch so both cards fit with the stack sliver at 1440×900.
-  Currently featured: **TerraNotes**, then **Archer MRSI**.
+  Currently featured: **TerraNotes**, **Archer MRSI**, then **Luna Dine**.
 - **Contact** — "Let's *talk.*", rows that say what each platform is for (**never
   print the handle** — it's his name on all of them). Note text is a size smaller
   than the label. Email row copies on click. The form opens the visitor's own mail
