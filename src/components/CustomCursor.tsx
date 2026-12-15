@@ -136,7 +136,7 @@ export default function CustomCursor() {
         style={{ x: ringX, y: ringY }}
       >
         <motion.span
-          className="absolute whitespace-nowrap bg-accent px-2 py-1 text-[10px] font-bold uppercase leading-none tracking-[0.08em] text-on-accent"
+          className="absolute whitespace-nowrap bg-accent px-2 py-1 text-[11px] font-medium leading-none text-on-accent"
           style={{
             left: flip.x ? undefined : LABEL_OFFSET,
             right: flip.x ? LABEL_OFFSET : undefined,

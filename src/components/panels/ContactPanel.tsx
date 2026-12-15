@@ -38,7 +38,7 @@ function Composer() {
   }
 
   const field =
-    "w-full border border-line bg-bg px-3.5 text-[13px] text-ink outline-none transition-colors focus:border-dim";
+    "w-full border border-line bg-bg px-3 text-[13px] text-ink outline-none transition-colors focus:border-dim";
 
   return (
     <div className="panel">
@@ -47,14 +47,14 @@ function Composer() {
       </div>
 
       {opened ? (
-        <div role="status" className="panel-enter flex flex-col gap-3.5 px-7 py-10 text-[13px] leading-[1.8]">
+        <div role="status" className="panel-enter flex flex-col gap-3 px-6 py-8 text-[13px] leading-[1.75]">
           <p>
             packing your message<span className="text-accent"> ...... done</span>
           </p>
           <p>
             opening your mail app<span className="text-accent"> ..... done</span>
           </p>
-          <p className="mt-3 font-display text-[clamp(2rem,5vw,2.75rem)] leading-[1.05]">
+          <p className="mt-2 font-display text-[clamp(1.75rem,4vw,2.25rem)] leading-[1.05]">
             Thanks, {name.trim()}. <span className="italic text-accent">Hit send there.</span>
           </p>
           <p className="text-xs text-dim">
@@ -68,13 +68,13 @@ function Composer() {
             type="button"
             onClick={() => setOpened(false)}
             data-cursor-label="edit"
-            className="btn btn-ghost mt-2 h-[42px] self-start px-[18px] text-xs"
+            className="btn btn-ghost btn-sm mt-2 self-start"
           >
             edit message
           </button>
         </div>
       ) : (
-        <form onSubmit={send} noValidate className="flex flex-col gap-5 p-7">
+        <form onSubmit={send} noValidate className="flex flex-col gap-5 p-6">
           <div className="flex flex-col gap-2">
             <label htmlFor="f-name" className="text-[11px] text-dim">
               your name
@@ -87,7 +87,7 @@ function Composer() {
                 setMissing(false);
               }}
               autoComplete="name"
-              className={`${field} h-[46px]`}
+              className={`${field} h-11`}
             />
           </div>
 
@@ -104,7 +104,7 @@ function Composer() {
               }}
               onKeyDown={onMessageKey}
               rows={5}
-              className={`${field} resize-none py-3 leading-[1.7]`}
+              className={`${field} resize-none py-3 leading-[1.75]`}
             />
           </div>
 
@@ -112,7 +112,7 @@ function Composer() {
             <span role="status" className="text-[11px] text-err">
               {missing ? "Add your name and a message first." : null}
             </span>
-            <button type="submit" data-cursor-label="send" className="btn btn-primary h-[50px]">
+            <button type="submit" data-cursor-label="send" className="btn btn-primary">
               send <span aria-hidden>↵</span>
             </button>
           </div>
@@ -136,26 +136,26 @@ export default function ContactPanel() {
   }
 
   const row =
-    "row-link flex justify-between border-b border-rule px-3 py-[18px] text-left text-[13px]";
+    "row-link flex justify-between border-b border-rule px-3 py-4 text-left text-[13px]";
 
   return (
     <section
       aria-label="Contact"
-      className="grid min-h-[calc(100svh-var(--header-h)-var(--status-h)-7rem)] items-center gap-14 xl:grid-cols-[minmax(0,1fr)_560px] xl:gap-20"
+      className="grid min-h-[calc(100svh-var(--header-h)-var(--status-h)-7rem)] items-center gap-12 xl:grid-cols-[minmax(0,1fr)_520px] xl:gap-16"
     >
-      <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-6">
         <Reveal>
           <Eyebrow id="contact" />
         </Reveal>
 
         <Reveal delay={80}>
-          <h1 className="font-display text-[clamp(4rem,14vw,7.5rem)] font-normal leading-[0.9] tracking-[-0.03em]">
+          <h1 className="page-title">
             Let&apos;s <span className="italic text-accent">talk.</span>
           </h1>
         </Reveal>
 
         <Reveal delay={140}>
-          <p className="max-w-[480px] text-sm leading-[1.8] text-dim">{contact.intro}</p>
+          <p className="body-copy max-w-[48ch] !text-dim">{contact.intro}</p>
         </Reveal>
 
         <Reveal delay={200}>

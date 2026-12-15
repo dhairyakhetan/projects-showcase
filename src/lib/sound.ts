@@ -73,26 +73,59 @@ function ready() {
   return c && out ? { c, out } : null;
 }
 
-/** A tiny dry tick for presses. */
+let noise: AudioBuffer | null = null;
+
+/** 60 ms of white noise, made once and reused by every click. */
+function noiseBuffer(c: AudioContext) {
+  if (noise && noise.sampleRate === c.sampleRate) return noise;
+  noise = c.createBuffer(1, Math.ceil(c.sampleRate * 0.06), c.sampleRate);
+  const data = noise.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  return noise;
+}
+
+/**
+ * A soft key press for every press: a short burst of filtered noise, the
+ * sound of a switch rather than a beep, with a little low body under it. The
+ * pitch drifts a few percent each time so a run of clicks doesn't drone.
+ */
 export function click() {
   const a = ready();
   if (!a) return;
   const { c, out } = a;
   const t = c.currentTime;
+  const drift = 0.94 + Math.random() * 0.12;
 
-  const osc = c.createOscillator();
-  osc.type = "triangle";
-  osc.frequency.setValueAtTime(2100, t);
-  osc.frequency.exponentialRampToValueAtTime(900, t + 0.03);
+  const src = c.createBufferSource();
+  src.buffer = noiseBuffer(c);
 
-  const gain = c.createGain();
-  gain.gain.setValueAtTime(0.0001, t);
-  gain.gain.exponentialRampToValueAtTime(0.09, t + 0.002);
-  gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+  const band = c.createBiquadFilter();
+  band.type = "bandpass";
+  band.frequency.value = 1700 * drift;
+  band.Q.value = 1.1;
 
-  osc.connect(gain).connect(out);
-  osc.start(t);
-  osc.stop(t + 0.06);
+  const tick = c.createGain();
+  tick.gain.setValueAtTime(0.0001, t);
+  tick.gain.exponentialRampToValueAtTime(0.14, t + 0.001);
+  tick.gain.exponentialRampToValueAtTime(0.0001, t + 0.022);
+
+  src.connect(band).connect(tick).connect(out);
+  src.start(t);
+  src.stop(t + 0.03);
+
+  const body = c.createOscillator();
+  body.type = "sine";
+  body.frequency.setValueAtTime(220 * drift, t);
+  body.frequency.exponentialRampToValueAtTime(120, t + 0.03);
+
+  const thump = c.createGain();
+  thump.gain.setValueAtTime(0.0001, t);
+  thump.gain.exponentialRampToValueAtTime(0.05, t + 0.002);
+  thump.gain.exponentialRampToValueAtTime(0.0001, t + 0.035);
+
+  body.connect(thump).connect(out);
+  body.start(t);
+  body.stop(t + 0.04);
 }
 
 /** Poking the ferrofluid: a thick, wet thunk. */
@@ -113,14 +146,14 @@ export function gloop() {
 
   const gain = c.createGain();
   gain.gain.setValueAtTime(0.0001, t);
-  gain.gain.exponentialRampToValueAtTime(0.6, t + 0.012);
+  gain.gain.exponentialRampToValueAtTime(0.32, t + 0.012);
   gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
 
   osc.connect(low).connect(gain).connect(out);
   osc.start(t);
   osc.stop(t + 0.32);
 
-  bloop(c, out, t + 0.07, 0.1);
+  bloop(c, out, t + 0.07, 0.06);
 }
 
 /** A single drop of liquid: a fast falling sine. */

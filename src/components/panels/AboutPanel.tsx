@@ -26,7 +26,7 @@ function Portrait({ className = "p-6 sm:p-8" }: { className?: string }) {
 
   return (
     <div className={`group flex items-center justify-center ${className}`}>
-      <div className="img-frame aspect-[577/636] w-full max-w-[300px] overflow-hidden border border-line bg-chip">
+      <div className="img-frame aspect-[577/636] w-full max-w-[240px] overflow-hidden border border-line bg-chip">
         {failed ? (
           <div className="flex h-full w-full items-center justify-center font-display text-7xl text-faint">
             {identity.name
@@ -71,14 +71,14 @@ function Facts() {
         <span>in short</span>
       </div>
 
-      <div className="grid items-center gap-2 sm:grid-cols-[minmax(0,220px)_minmax(0,1fr)]">
-        <Portrait className="p-6 pb-0 sm:pb-6 sm:pr-0" />
+      <div className="grid items-center gap-1 sm:grid-cols-[minmax(0,200px)_minmax(0,1fr)]">
+        <Portrait className="p-5 pb-0 sm:pb-5 sm:pr-0" />
 
-        <dl className="px-6 py-5 sm:py-6">
+        <dl className="px-5 py-4 sm:px-6 sm:py-5">
           {rows.map(([term, value]) => (
-            <div key={term} className="flex flex-col gap-1 border-b border-line-soft py-2.5 last:border-b-0">
+            <div key={term} className="flex flex-col gap-1 border-b border-line-soft py-3 last:border-b-0">
               <dt className="text-[11px] text-dim">{term}</dt>
-              <dd className="text-sm text-ink">{value}</dd>
+              <dd className="text-[13px] text-ink">{value}</dd>
             </div>
           ))}
         </dl>
@@ -94,15 +94,15 @@ export default function AboutPanel() {
   return (
     <section
       aria-label="About"
-      className="grid min-h-[calc(100svh-var(--header-h)-var(--status-h)-7rem)] items-center gap-14 xl:grid-cols-[minmax(0,1fr)_560px] xl:gap-20"
+      className="grid min-h-[calc(100svh-var(--header-h)-var(--status-h)-7rem)] items-center gap-12 xl:grid-cols-[minmax(0,1fr)_520px] xl:gap-16"
     >
-      <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-6">
         <Reveal>
           <Eyebrow id="about" />
         </Reveal>
 
         <Reveal delay={80}>
-          <h1 className="font-display text-[clamp(2.9rem,8.5vw,5rem)] font-normal leading-[0.98] tracking-[-0.02em]">
+          <h1 className="page-title">
             {about.heading[0]}
             <br />
             {about.heading[1]} <span className="italic text-accent">{about.heading[2]}</span>
@@ -118,7 +118,7 @@ export default function AboutPanel() {
                 onClick={() => setMode(value)}
                 aria-pressed={mode === value}
                 data-cursor-label="switch"
-                className={`h-11 px-[22px] text-xs font-medium transition-[color,background-color,transform] active:scale-95 ${
+                className={`h-9 px-4 text-xs font-medium transition-[color,background-color,transform] duration-150 active:scale-[0.98] ${
                   mode === value ? "bg-accent text-on-accent" : "text-dim hover:text-ink"
                 }`}
               >
@@ -132,7 +132,7 @@ export default function AboutPanel() {
           {/* Re-keyed so switching modes replays the page-in. */}
           <p
             key={mode}
-            className="panel-enter max-w-[580px] text-[15px] leading-[1.85] text-ink-soft [text-wrap:pretty]"
+            className="panel-enter body-copy max-w-[58ch]"
           >
             {about.modes[mode]}
           </p>

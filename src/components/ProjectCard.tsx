@@ -9,24 +9,16 @@ import type { Project } from "@/lib/repos";
  * One project, built for a four-across grid — so the card is compact and the
  * actions only take space while they're wanted.
  *
- * Motion lives in CSS (see .project-card in globals.css): lift, pointer-tracked
- * wash, sibling dim, thumbnail push-in, actions rising. Nothing here starts an
+ * Motion lives in CSS (see .project-card in globals.css): a small lift,
+ * sibling dim, thumbnail push-in, actions rising. Nothing here starts an
  * element hidden in a way that a stalled animation could make permanent.
  */
-
-/** "#3178C6" → "49 120 198", for rgb(... / alpha) in the hover styles. */
-function toRgbChannels(hex: string): string {
-  const value = parseInt(hex.replace("#", ""), 16);
-  return `${(value >> 16) & 255} ${(value >> 8) & 255} ${value & 255}`;
-}
 
 export default function ProjectCard({ project, index }: { project: Project; index: number }) {
   // Two chances: the worker's scraped og:image, then GitHub's repo preview.
   const [src, setSrc] = useState(project.thumbnail);
   const [failed, setFailed] = useState(false);
   const imgRef = useRef<HTMLImageElement>(null);
-
-  const accent = project.tech[0]?.color ?? "#8B8FA3";
 
   useEffect(() => {
     confirmFailure(imgRef.current, handleError);
@@ -43,7 +35,6 @@ export default function ProjectCard({ project, index }: { project: Project; inde
 
   const style = {
     "--reveal-delay": `${Math.min(index, 11) * 40}ms`,
-    "--card-rgb": toRgbChannels(accent),
   } as CSSProperties;
 
   return (
@@ -56,7 +47,6 @@ export default function ProjectCard({ project, index }: { project: Project; inde
           {failed ? (
             <div
               className="flex h-full w-full items-center justify-center font-display text-4xl text-faint"
-              style={{ background: `${accent}1f` }}
             >
               {project.title.slice(0, 2)}
             </div>
@@ -71,34 +61,34 @@ export default function ProjectCard({ project, index }: { project: Project; inde
               loading="lazy"
               decoding="async"
               onError={handleError}
-              className="thumb h-full w-full object-cover transition-transform duration-[600ms] ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.06]"
+              className="thumb h-full w-full object-cover transition-transform duration-300 ease-[var(--ease)] group-hover:scale-[1.03]"
             />
           )}
 
-          <div className="absolute inset-x-0 top-0 z-[2] flex items-start justify-between gap-2 p-2.5 text-[9px]">
+          <div className="absolute inset-x-0 top-0 z-[2] flex items-start justify-between gap-2 p-2 text-[10px]">
             {project.isPinned ? (
-              <span className="bg-accent px-2 py-1 font-bold text-on-accent">pinned</span>
+              <span className="bg-accent px-2 py-1 font-medium text-on-accent">pinned</span>
             ) : (
               <span />
             )}
 
             {project.isLive ? (
               <span className="flex items-center gap-1.5 bg-bg/80 px-2 py-1 text-ink backdrop-blur-sm">
-                <span className="live-dot h-1.5 w-1.5 rounded-full bg-accent" />
+                <span className="h-1.5 w-1.5 bg-accent" />
                 live
               </span>
             ) : null}
           </div>
 
           {/* Overlaid so the card stays short at four-across. */}
-          <div className="card-actions absolute inset-x-0 bottom-0 z-[2] flex gap-1.5 p-2.5">
+          <div className="card-actions absolute inset-x-0 bottom-0 z-[2] flex gap-2 p-2">
             {project.homepage ? (
               <a
                 href={project.homepage}
                 target="_blank"
                 rel="noopener noreferrer"
                 data-cursor-label="visit"
-                className="flex flex-1 items-center justify-center gap-1 bg-accent py-2 text-[11px] font-bold text-on-accent transition-opacity hover:opacity-85"
+                className="flex flex-1 items-center justify-center gap-1 bg-accent py-2 text-[11px] font-medium text-on-accent"
               >
                 visit <ArrowUpRight className="nudge" />
               </a>
@@ -118,11 +108,11 @@ export default function ProjectCard({ project, index }: { project: Project; inde
         <div className="relative z-[2] flex flex-1 flex-col gap-3 p-4">
           {/* No "last pushed" age: like stars, it's a live stat that mostly
               says how long ago something was finished. */}
-          <span className="truncate text-[10px] text-dim">{project.name}</span>
+          <span className="truncate text-[11px] text-dim">{project.name}</span>
 
-          <h3 className="truncate font-display text-[1.7rem] leading-none">{project.title}</h3>
+          <h3 className="truncate font-display text-[1.75rem] leading-none">{project.title}</h3>
 
-          <p className="line-clamp-2 min-h-[2.6rem] text-xs leading-[1.75] text-ink-mute">
+          <p className="line-clamp-2 min-h-[42px] text-xs leading-[1.75] text-ink-soft">
             {project.description ?? "No description yet."}
           </p>
 
@@ -132,7 +122,7 @@ export default function ProjectCard({ project, index }: { project: Project; inde
                 /* Colour in the dot, never the label — tech palettes run from
                    pure yellow to near-black and fail contrast as text in one
                    theme or the other. */
-                <li key={tech.slug} className="tag gap-1.5 px-2 py-1 text-[10px]">
+                <li key={tech.slug} className="tag gap-1.5">
                   <span className="h-1.5 w-1.5" style={{ background: tech.color }} />
                   {tech.label.toLowerCase()}
                 </li>

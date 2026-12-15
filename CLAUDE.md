@@ -506,6 +506,16 @@ An editor, not a brochure. Based on a Claude Design canvas he provided.
   fold), `prefetchImages()` warms them on idle from Chrome, and their frames
   (`.img-frame`) show a soft sheen until the picture paints.
 
+### Sizes and the unslop pass (15 Dec 2026)
+
+He asked for an unslop pass on everything and said some things were too big. What it settled:
+every page but Home uses `.page-title` (clamp up to 4rem), running text uses `.body-copy`
+(13–14px, 1.75), buttons are 44px (`.btn-sm` 36px), weights stop at 500, three text roles
+(`ink`, `ink-soft`, `dim`; `ink-mute` is now an alias, `faint` is for file tags and hints).
+One easing curve, `--ease`. No pulsing dots, no coloured hover glow or pointer wash on cards,
+no padding animations; hovers move 1–4px at most. The cursor label is lowercase, weight 500.
+The status bar's icons are small line SVGs, not ⎇ / ♪ glyphs.
+
 ### Motion and feedback
 
 - Entrance animations are **CSS, visible by default**. Never start content at
@@ -537,7 +547,8 @@ An editor, not a brochure. Based on a Claude Design canvas he provided.
   Page swaps are just `.panel-enter`; entrances are the CSS `rise` (transform and
   opacity only, one ease-out curve).
 - **Sound** (`lib/sound.ts`) — every sound is synthesised with Web Audio, no
-  files: a click on presses and a gloop for poking the blob. The AudioContext is only created inside a
+  files: a click on presses (a short burst of band-passed noise over a low thump, its
+  pitch drifting a few percent so repeats don't drone) and a gloop for poking the blob. The AudioContext is only created inside a
   user gesture (otherwise Chrome warns). On by default once allowed; mute is
   remembered (`localStorage.sound`).
 
@@ -564,9 +575,13 @@ what `ls` means.
 - **About** — "A student first. A programmer *every other hour.*", a JEE mode /
   code mode toggle (opens on JEE), and the photo beside a plain fact list (no
   "favourite project" row — removed at his request, 15 Nov 2026).
-- **Qualification** — master/detail: JEE (2028, in prep), Class 11 PCM (ongoing),
-  TerraNotes tech lead (live), Programming (self-taught), Class 10 (2026).
-  Arrow-key navigable tabs.
+- **Qualification** — rebuilt 15 Dec 2026 (he called it subpar). A track across the top:
+  2026 (Class 10) → now → 2028 (JEE), the filled part placed by today's date in the browser
+  (`qualification.track` in `content.ts`; the server draws it empty, so no hydration
+  mismatch); each stop opens its entry. Below, master/detail: a compact list (year, title,
+  status) beside the open entry (year, title, paragraph, then status and focus rows).
+  Arrow-key navigable tabs. On a phone the open entry sits above the list, and tapping a row
+  scrolls it back into view under the header.
 - Every page has exactly one `<h1>` (its big serif heading) and its own meta
   description (`panels[].description` in `content.ts`). `lib/metadata.ts` builds
   each page's metadata; Home must *omit* `title` to inherit the layout's —

@@ -207,18 +207,18 @@ export default function CommandPalette() {
             role="dialog"
             aria-modal="true"
             aria-label="Command palette"
-            initial={{ opacity: 0, y: -14, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -8, scale: 0.99 }}
-            transition={{ type: "spring", stiffness: 340, damping: 30 }}
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
             onClick={event => event.stopPropagation()}
             className="w-full max-w-lg overflow-hidden border border-line-strong bg-panel shadow-[var(--shadow)]"
           >
             <div className="panel-bar">
               <span>menu</span>
-              <kbd className="text-faint">esc</kbd>
+              <kbd className="border border-line px-1.5 py-0.5 font-[inherit] text-[11px] leading-none text-dim">esc</kbd>
             </div>
-            <div className="flex items-center gap-3 border-b border-rule px-4 py-3.5">
+            <div className="flex items-center gap-3 border-b border-rule px-4 py-3">
               <span className="text-xs text-accent">›</span>
               <input
                 autoFocus
@@ -233,8 +233,8 @@ export default function CommandPalette() {
 
             <div ref={listRef} className="max-h-[52vh] overflow-y-auto py-2">
               {results.length === 0 ? (
-                <p className="px-4 py-6 text-xs text-err">
-                  Nothing matches that — try a page name.
+                <p className="px-4 py-6 text-xs text-dim">
+                  Nothing matches that. Try a page name
                 </p>
               ) : (
                 results.map((command, index) => {
@@ -244,7 +244,7 @@ export default function CommandPalette() {
                   return (
                     <div key={command.id}>
                       {showGroup ? (
-                        <p className="px-4 pb-1.5 pt-3 text-[10px] text-faint">
+                        <p className="px-4 pb-2 pt-3 text-[11px] text-faint">
                           {command.group.toLowerCase()}
                         </p>
                       ) : null}
@@ -264,7 +264,7 @@ export default function CommandPalette() {
                         <span className={`truncate text-[13px] ${index === active ? "text-ink" : "text-ink-soft"}`}>
                           {command.label}
                         </span>
-                        <span className="flex shrink-0 items-center gap-1 truncate text-[10px] text-faint">
+                        <span className="flex shrink-0 items-center gap-1 truncate text-[11px] text-faint">
                           {command.hint}
                           {command.external ? <ArrowUpRight /> : null}
                         </span>

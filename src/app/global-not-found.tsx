@@ -29,23 +29,23 @@ export default function GlobalNotFound() {
         <Chrome>
           <section
             aria-label="Page not found"
-            className="panel-enter flex min-h-[calc(100svh-var(--header-h)-var(--status-h)-7rem)] flex-col justify-center gap-8"
+            className="panel-enter flex min-h-[calc(100svh-var(--header-h)-var(--status-h)-7rem)] flex-col justify-center gap-6"
           >
             <p className="text-xs text-dim">
               <span className="text-accent">404</span> /{" "}
               page not found
             </p>
 
-            <h1 className="font-display text-[clamp(4rem,14vw,7.5rem)] font-normal leading-[0.9] tracking-[-0.03em]">
+            <h1 className="page-title">
               Nothing <span className="italic text-accent">here.</span>
             </h1>
 
-            <p className="max-w-[480px] text-sm leading-[1.8] text-dim">
+            <p className="body-copy max-w-[48ch] !text-dim">
               That page doesn&apos;t exist — probably a typo, or a link that moved. Everything
               that does exist is one of the tabs above.
             </p>
 
-            <div className="flex flex-wrap items-center gap-3.5">
+            <div className="flex flex-wrap items-center gap-3">
               <Link href="/home" data-cursor-label="home" className="btn btn-primary">
                 go home <span aria-hidden className="nudge">→</span>
               </Link>

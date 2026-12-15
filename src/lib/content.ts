@@ -129,6 +129,21 @@ export const qualification = {
       tags: ["boards"],
     },
   ] as QualificationEntry[],
+
+  /**
+   * The road from Class 10 to JEE, drawn across the top of the page. `now` is
+   * placed by today's date between `from` and `to`; each stop opens the entry
+   * with that title.
+   */
+  track: {
+    from: "2026-01-01",
+    to: "2028-01-01",
+    stops: [
+      { at: "from", label: "2026", short: "Class 10", entry: "Class 10" },
+      { at: "now", label: "now", short: "Class 11", entry: "Class 11 · PCM" },
+      { at: "to", label: "2028", short: "JEE", entry: "JEE Main & Advanced" },
+    ],
+  },
 } as const;
 
 export const contact = {

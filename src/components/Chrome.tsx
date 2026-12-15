@@ -49,7 +49,7 @@ function Tabs({ active, compact }: { active: string; compact?: boolean }) {
             href={`/${panel.id}`}
             aria-current={on ? "page" : undefined}
             data-cursor-label="open"
-            className={`group relative flex shrink-0 items-center gap-2.5 border-r border-rule px-4 text-xs transition-colors lg:px-[22px] ${
+            className={`group relative flex shrink-0 items-center gap-2 border-r border-rule px-4 text-xs transition-colors lg:px-5 ${
               on ? "text-ink" : "text-dim hover:text-ink"
             }`}
           >
@@ -60,11 +60,11 @@ function Tabs({ active, compact }: { active: string; compact?: boolean }) {
                 layoutId={compact ? "tab-compact" : "tab"}
                 aria-hidden
                 className="absolute inset-0 border-t-2 border-accent bg-panel-hi"
-                transition={{ type: "spring", stiffness: 480, damping: 38 }}
+                transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
               />
             ) : null}
             <span
-              className={`relative text-[10px] transition-colors ${
+              className={`relative text-[11px] tabular-nums transition-colors ${
                 on ? "text-accent" : "text-faint group-hover:text-accent"
               }`}
             >
@@ -102,10 +102,43 @@ function PageLink({ label }: { label: string }) {
       onClick={copy}
       data-cursor-label="copy link"
       title="Copy a link to this page"
-      className="text-ink-mute transition-colors hover:text-ink"
+      className="text-ink-soft transition-colors hover:text-ink"
     >
-      <Roll text={copied ? "link copied ✓" : label} />
+      <Roll text={copied ? "link copied" : label} />
     </button>
+  );
+}
+
+/** The status bar's two icons: line drawings at one size and stroke, in the text's colour. */
+const icon = {
+  width: 12,
+  height: 12,
+  viewBox: "0 0 24 24",
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: 2,
+  strokeLinecap: "round",
+  strokeLinejoin: "round",
+  "aria-hidden": true,
+} as const;
+
+function BranchIcon() {
+  return (
+    <svg {...icon}>
+      <circle cx="6" cy="5" r="2.5" />
+      <circle cx="6" cy="19" r="2.5" />
+      <circle cx="18" cy="7" r="2.5" />
+      <path d="M6 7.5v9M18 9.5c0 4-4 4.5-9.5 7.5" />
+    </svg>
+  );
+}
+
+function SpeakerIcon({ on }: { on: boolean }) {
+  return (
+    <svg {...icon}>
+      <path d="M4 9.5h3.5L12 5v14l-4.5-4.5H4z" />
+      {on ? <path d="M16 9a4.5 4.5 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" /> : <path d="M16.5 9.5l5 5M21.5 9.5l-5 5" />}
+    </svg>
   );
 }
 
@@ -125,9 +158,10 @@ function SoundToggle({ className = "" }: { className?: string }) {
       onClick={() => toggleSound()}
       aria-pressed={on}
       data-cursor-label={on ? "mute" : "unmute"}
-      className={`transition-colors hover:text-ink ${className}`}
+      className={`flex items-center gap-2 transition-colors hover:text-ink ${className}`}
     >
-      <span className="text-accent">♪</span> <Roll text={on ? "sound on " : "sound off"} />
+      <SpeakerIcon on={on} />
+      <Roll text={on ? "sound on " : "sound off"} />
     </button>
   );
 }
@@ -168,7 +202,7 @@ export default function Chrome({ children }: { children: React.ReactNode }) {
             href="/home"
             aria-label={`${identity.name}, home`}
             data-cursor-label="home"
-            className="flex items-center gap-0.5 px-5 text-lg font-bold tracking-tight md:px-8 md:pr-6"
+            className="flex items-center gap-0.5 px-5 text-lg font-medium md:px-8 md:pr-6"
           >
             <span>dk</span>
             <span className="caret text-accent">_</span>
@@ -180,7 +214,7 @@ export default function Chrome({ children }: { children: React.ReactNode }) {
 
           <div className="ml-auto flex items-stretch border-l border-rule">
             <span className="hidden items-center gap-2 px-6 text-[11px] text-dim xl:flex">
-              <span className="live-dot h-[7px] w-[7px] rounded-full bg-accent" />
+              <span aria-hidden className="h-1.5 w-1.5 bg-accent" />
               India · IST <Clock />
             </span>
             <ThemeToggle className="border-l border-rule px-5 xl:px-6" />
@@ -205,8 +239,8 @@ export default function Chrome({ children }: { children: React.ReactNode }) {
       </main>
 
       {/* Laid out like an editor's status bar, but every item in it does something. */}
-      <footer className="fixed inset-x-0 bottom-0 z-40 flex h-[var(--status-h)] items-center justify-between gap-4 border-t border-rule bg-panel px-4 text-[10px] text-dim md:px-5">
-        <div className="flex min-w-0 items-center gap-[22px]">
+      <footer className="fixed inset-x-0 bottom-0 z-40 flex h-[var(--status-h)] items-center justify-between gap-4 border-t border-rule bg-panel px-4 text-[11px] text-dim md:px-5">
+        <div className="flex min-w-0 items-center gap-5">
           <Link href="/contact" data-cursor-label="say hi" className={`flex items-center gap-2 ${item}`}>
             <span className="h-1.5 w-1.5 bg-accent" />
             open to collabs
@@ -216,18 +250,19 @@ export default function Chrome({ children }: { children: React.ReactNode }) {
             target="_blank"
             rel="noopener noreferrer"
             data-cursor-label="source"
-            className={`hidden sm:inline ${item}`}
+            className={`hidden items-center gap-2 sm:flex ${item}`}
           >
-            ⎇ view source
+            <BranchIcon />
+            view source
           </a>
           <Link href="/qualification" data-cursor-label="open" className={`hidden md:inline ${item}`}>
             class 11 · jee prep
           </Link>
         </div>
 
-        <div className="flex shrink-0 items-center gap-[22px]">
+        <div className="flex shrink-0 items-center gap-5">
           <PageLink label={current ? `${current.label}${fileTag(current.file)}` : "404"} />
-          <SoundToggle className="hidden sm:inline" />
+          <SoundToggle className="hidden sm:flex" />
           {/* The only way into the palette on a phone, so it shows at every size. */}
           <button type="button" onClick={openPalette} data-cursor-label="menu" className={item}>
             <span className="md:hidden">menu</span>

@@ -12,10 +12,10 @@ function OpenSlot() {
     <Link
       href="/contact"
       data-cursor-label="hi"
-      className="flex min-h-[240px] flex-col justify-between gap-8 border border-dashed border-line-strong bg-bg/60 p-7 lift"
+      className="flex min-h-[200px] flex-col justify-between gap-6 border border-dashed border-line-strong bg-bg/60 p-6 lift"
     >
       <span className="text-[11px] text-dim">open slot</span>
-      <span className="font-display text-[2.25rem] leading-[1.05]">
+      <span className="font-display text-[1.75rem] leading-[1.05]">
         Got an idea?
         <br />
         <span className="italic text-accent">Let&apos;s build it.</span>
@@ -31,19 +31,19 @@ export default function ProjectsPanel() {
   return (
     <section aria-label="Projects">
       <div className="flex flex-wrap items-end justify-between gap-6">
-        <div className="flex flex-col gap-3.5">
+        <div className="flex flex-col gap-4">
           <Reveal>
             <Eyebrow id="projects" />
           </Reveal>
           <Reveal delay={80}>
-            <h1 className="font-display text-[clamp(2.9rem,8vw,4.5rem)] font-normal leading-none tracking-[-0.02em]">
+            <h1 className="page-title">
               Things I&apos;ve <span className="italic">made.</span>
             </h1>
           </Reveal>
         </div>
 
         <Reveal delay={140}>
-          <p className="max-w-sm text-xs leading-[1.8] text-dim">
+          <p className="max-w-sm text-xs leading-[1.75] text-dim">
             The ones I&apos;d show you first. Everything else I&apos;ve built is public on GitHub, a
             click further down.
           </p>

@@ -16,6 +16,8 @@
 :root {
   --header-h: 100px;
   --status-h: 32px;
+  /* One curve for everything that moves. */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @media (min-width: 1024px) {
@@ -40,14 +42,13 @@
 
   --ink: #ebe8df;
   --ink-soft: #c9c6bd;
-  --ink-mute: #b5b2a9;
+  --ink-mute: var(--ink-soft);
   --dim: #9fa294;
-  --faint: #6f7268;
+  --faint: #7a7d72;
   --ghost: #4f5249;
 
   --accent: #c8f55a;
   --on-accent: #0b0c0a;
-  --pulse: rgba(200, 245, 90, 0.5);
 
   --syn-key: #ffb35c;
   --syn-num: #8fc7ff;
@@ -80,14 +81,13 @@
 
   --ink: #17180f;
   --ink-soft: #34362c;
-  --ink-mute: #4b4d43;
+  --ink-mute: var(--ink-soft);
   --dim: #5d6055;
-  --faint: #7d8073;
+  --faint: #727568;
   --ghost: #a3a697;
 
   --accent: #b35900;
   --on-accent: #fff8ee;
-  --pulse: rgba(179, 89, 0, 0.45);
 
   --syn-key: #a13c6b;
   --syn-num: #1f5ea8;
@@ -154,7 +154,7 @@
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
     overflow-x: hidden;
-    transition: background-color 420ms ease, color 420ms ease;
+    transition: background-color 300ms var(--ease), color 300ms var(--ease);
   }
 
   ::selection {
@@ -210,21 +210,27 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.75rem;
-    height: 52px;
-    padding: 0 26px;
+    gap: 8px;
+    height: 44px;
+    padding: 0 20px;
     font-size: 13px;
+    font-weight: 500;
     white-space: nowrap;
+  }
+
+  .btn-sm {
+    height: 36px;
+    padding: 0 16px;
+    font-size: 12px;
   }
 
   .btn-primary {
     background: var(--accent);
     color: var(--on-accent);
-    font-weight: 700;
   }
 
   .btn-primary:hover {
-    opacity: 0.88;
+    background: color-mix(in oklab, var(--accent) 88%, var(--ink));
   }
 
   .btn-ghost {
@@ -243,7 +249,7 @@
   }
 
   .chip {
-    height: 30px;
+    height: 32px;
     padding: 0 12px;
     border: 1px solid var(--line);
     color: var(--dim);
@@ -265,7 +271,7 @@
     display: inline-flex;
     align-items: center;
     font-size: 11px;
-    padding: 6px 11px;
+    padding: 4px 8px;
     background: var(--chip);
     color: var(--ink-mute);
   }
@@ -275,24 +281,46 @@
     background: var(--panel);
   }
 
+  /* Every page but Home opens with the same size of heading. */
+  .page-title {
+    font-family: var(--font-display);
+    font-weight: 400;
+    font-size: clamp(2.5rem, 7vw, 4rem);
+    line-height: 0.98;
+    letter-spacing: -0.02em;
+  }
+
+  /* Running text. The mono is wide, so it reads best a step smaller than a sans. */
+  .body-copy {
+    font-size: 13px;
+    line-height: 1.75;
+    color: var(--ink-soft);
+    text-wrap: pretty;
+  }
+
+  @media (min-width: 640px) {
+    .body-copy {
+      font-size: 14px;
+    }
+  }
+
   .panel-bar {
     height: 40px;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 0 18px;
+    padding: 0 16px;
     border-bottom: 1px solid var(--rule);
     font-size: 11px;
     color: var(--dim);
   }
 
   .row-link {
-    transition: padding-left 250ms ease, background-color 250ms ease;
+    transition: background-color 160ms var(--ease);
   }
 
   .row-link:hover {
-    padding-left: 28px;
     background-color: var(--panel-hi);
   }
 
@@ -300,7 +328,7 @@
      design instead of blowing it out, and come back to colour on hover.
      Only where hover exists — on a phone they'd be stuck grey. */
   .thumb {
-    transition: filter 500ms ease;
+    transition: filter 300ms var(--ease);
   }
 
   @media (hover: hover) {
@@ -323,28 +351,14 @@
   animation: blink 1s steps(1) infinite;
 }
 
-.live-dot {
-  animation: pulse 1.8s ease-out infinite;
-}
-
 @keyframes blink {
   50% {
     opacity: 0;
   }
 }
 
-@keyframes pulse {
-  0% {
-    box-shadow: 0 0 0 0 var(--pulse);
-  }
-  100% {
-    box-shadow: 0 0 0 10px transparent;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .caret,
-  .live-dot {
+  .caret {
     animation: none;
   }
 }
@@ -372,12 +386,12 @@
 
 /* Transform and opacity only, so an entrance never costs a layout. */
 .reveal {
-  animation: rise 480ms cubic-bezier(0.22, 1, 0.36, 1) calc(var(--reveal-delay, 0ms) * 0.6) both;
+  animation: rise 440ms var(--ease) calc(var(--reveal-delay, 0ms) * 0.6) both;
 }
 
 /* Keyed on the route, so each panel swap replays it. */
 .panel-enter {
-  animation: rise 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: rise 360ms var(--ease) both;
   --rise-from: 8px;
 }
 
@@ -385,7 +399,7 @@
 .ferro-drop {
   opacity: 0;
   transform: scale(0.96);
-  transition: opacity 600ms cubic-bezier(0.22, 1, 0.36, 1), transform 900ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 500ms var(--ease), transform 500ms var(--ease);
 }
 
 .ferro-drop[data-ready] {
@@ -426,8 +440,8 @@
 }
 
 .stack-item {
-  animation: stack-in 700ms ease both;
-  animation-delay: calc(var(--stack-index) * 90ms);
+  animation: stack-in 440ms var(--ease) both;
+  animation-delay: calc(var(--stack-index) * 60ms);
 }
 
 .stack-spacer {
@@ -459,7 +473,7 @@
 }
 
 .stack-card {
-  transition: box-shadow 400ms ease, border-color 300ms ease;
+  transition: border-color 160ms var(--ease);
 }
 
 /* Painted in the page background, so it dims in dark and washes out in light
@@ -522,57 +536,33 @@
 
 .project-card {
   transition:
-    transform 420ms cubic-bezier(0.16, 1, 0.3, 1),
-    opacity 380ms ease,
-    border-color 300ms ease,
-    box-shadow 420ms ease;
+    transform 180ms var(--ease),
+    opacity 300ms var(--ease),
+    border-color 160ms var(--ease);
 }
 
 @media (hover: hover) and (pointer: fine) {
   /* Everything else recedes while one card is hovered. */
   .project-grid:hover > :not(:hover) .project-card {
-    opacity: 0.45;
+    opacity: 0.5;
   }
 
   .project-card:hover {
-    transform: translateY(-8px);
-    border-color: rgb(var(--card-rgb) / 0.55);
-    box-shadow:
-      0 22px 50px -18px rgb(var(--card-rgb) / 0.3),
-      var(--shadow);
-  }
-
-  /* Pointer-tracked wash, fed by --mx/--my from the grid's move handler. */
-  .project-card::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    pointer-events: none;
-    opacity: 0;
-    transition: opacity 320ms ease;
-    background: radial-gradient(
-      240px circle at var(--mx, 50%) var(--my, 50%),
-      rgb(var(--card-rgb) / 0.14),
-      transparent 68%
-    );
-  }
-
-  .project-card:hover::after {
-    opacity: 1;
+    transform: translateY(-4px);
+    border-color: var(--line-strong);
   }
 }
 
 /* Actions sit out of the way until wanted — but only where hovering exists.
    On touch, and whenever anything inside has focus, they are simply there. */
 .card-actions {
-  transition: opacity 320ms ease, transform 320ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity 180ms var(--ease), transform 180ms var(--ease);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .card-actions {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(6px);
   }
 
   .project-card:hover .card-actions,
@@ -614,12 +604,8 @@
 .lift,
 .nudge {
   transition-property: transform, box-shadow, background-color, border-color, color, opacity;
-  transition-duration: 180ms;
-  transition-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
-}
-
-.lift {
-  transition-duration: 320ms;
+  transition-duration: 160ms;
+  transition-timing-function: var(--ease);
 }
 
 /* Transforms don't apply to plain inline text. */
@@ -629,20 +615,20 @@
 
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .btn:hover {
-    transform: translateY(-3px);
+    transform: translateY(-2px);
   }
 
   .btn-primary:hover {
-    box-shadow: 0 3px 0 0 color-mix(in oklab, var(--accent) 45%, #000);
+    box-shadow: 0 2px 0 0 color-mix(in oklab, var(--accent) 45%, #000);
   }
 
   .btn-ghost:hover {
-    box-shadow: 0 3px 0 0 var(--line-strong);
+    box-shadow: 0 2px 0 0 var(--line-strong);
   }
 
   .chip:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 2px 0 0 var(--line-strong);
+    transform: translateY(-1px);
+    box-shadow: 0 1px 0 0 var(--line-strong);
   }
 
   /* A stacked card's transform belongs to the scroll, so it brightens instead. */
@@ -651,27 +637,26 @@
   }
 
   .lift:hover {
-    transform: translateY(-5px);
+    transform: translateY(-3px);
     border-color: var(--line-strong);
-    box-shadow: var(--shadow);
   }
 
   .btn:hover .nudge,
   .row-link:hover .nudge,
   .lift:hover .nudge {
-    transform: translate(3px, -1px);
+    transform: translate(2px, -1px);
   }
 }
 
 .btn:active,
 .chip:active {
-  transform: translateY(1px) scale(0.98);
+  transform: scale(0.98);
   box-shadow: none;
-  transition-duration: 60ms;
+  transition-duration: 80ms;
 }
 
 .lift:active {
-  transform: translateY(-1px);
+  transform: scale(0.99);
   transition-duration: 80ms;
 }
 
@@ -751,8 +736,8 @@
   position: relative;
   display: inline-block;
   white-space: pre;
-  transition: transform 460ms cubic-bezier(0.7, 0, 0.2, 1);
-  transition-delay: calc(var(--i) * 14ms);
+  transition: transform 360ms cubic-bezier(0.65, 0, 0.25, 1);
+  transition-delay: calc(var(--i) * 12ms);
 }
 
 .hroll-c::after {
@@ -783,7 +768,7 @@
   background: var(--line-strong);
   border: 3px solid var(--bg);
 }
-::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+::-webkit-scrollbar-thumb:hover { background: var(--dim); }
 
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }

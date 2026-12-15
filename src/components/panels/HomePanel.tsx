@@ -20,7 +20,7 @@ function Building({ words }: { words: readonly string[] }) {
   }, [words]);
 
   return (
-    <p className="min-h-[1.4em] text-[clamp(1.05rem,2.6vw,1.375rem)] leading-snug">
+    <p className="min-h-[1.4em] text-[clamp(1rem,2.4vw,1.25rem)] leading-snug">
       <span className="sr-only">I build {words.join(", ")}.</span>
       <span aria-hidden>
         I build <Roll text={words[index]} className="text-accent" />
@@ -33,17 +33,17 @@ export default function HomePanel() {
   return (
     <section
       aria-label="Home"
-      className="grid min-h-[calc(100svh-var(--header-h)-var(--status-h)-7rem)] items-center gap-10 xl:grid-cols-[minmax(0,1fr)_minmax(0,520px)] xl:gap-[72px]"
+      className="grid min-h-[calc(100svh-var(--header-h)-var(--status-h)-7rem)] items-center gap-10 xl:grid-cols-[minmax(0,1fr)_minmax(0,480px)] xl:gap-16"
     >
-      <div className="flex flex-col gap-7">
+      <div className="flex flex-col gap-6">
         <Reveal>
-          <p className="text-[13px] text-dim">
-            <span className="text-accent">●</span> {home.greeting}
+          <p className="flex items-center gap-2 text-xs text-dim">
+            <span aria-hidden className="h-1.5 w-1.5 bg-accent" /> {home.greeting}
           </p>
         </Reveal>
 
         <Reveal delay={80}>
-          <h1 className="font-display text-[clamp(4rem,19vw,9.75rem)] font-normal leading-[0.86] tracking-[-0.03em] xl:text-[clamp(7rem,10.8vw,9.75rem)]">
+          <h1 className="font-display text-[clamp(3.5rem,17vw,8rem)] font-normal leading-[0.88] tracking-[-0.03em] xl:text-[clamp(6rem,8.4vw,8rem)]">
             <KineticName name={identity.name} />
           </h1>
         </Reveal>
@@ -53,13 +53,13 @@ export default function HomePanel() {
         </Reveal>
 
         <Reveal delay={260}>
-          <p className="max-w-[540px] text-sm leading-[1.8] text-dim [text-wrap:pretty]">
+          <p className="body-copy max-w-[50ch] !text-dim">
             {identity.blurb}
           </p>
         </Reveal>
 
         <Reveal delay={340}>
-          <div className="flex flex-wrap items-center gap-3.5">
+          <div className="flex flex-wrap items-center gap-3">
             <Link href="/projects" data-cursor-label="go" className="btn btn-primary">
               <HoverRoll text="see projects" /> <span aria-hidden className="nudge">→</span>
             </Link>
@@ -73,7 +73,7 @@ export default function HomePanel() {
       </div>
 
       <Reveal delay={220}>
-        <figure className="mx-auto flex w-full max-w-[520px] flex-col items-center gap-2">
+        <figure className="mx-auto flex w-full max-w-[480px] flex-col items-center gap-2">
           <FerroBlob />
           <figcaption className="text-center text-[11px] text-faint">
             <span className="text-accent">fig. 01</span> — ferrofluid, simulated live. go on, poke it.

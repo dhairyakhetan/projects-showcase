@@ -22,8 +22,7 @@ export default function AllRepos({ openSlot }: { openSlot: ReactNode }) {
   const [query, setQuery] = useState("");
   const [activeTech, setActiveTech] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const gridRef = useRef<HTMLDivElement>(null);
-  const headingRef = useRef<HTMLDivElement>(null);
+    const headingRef = useRef<HTMLDivElement>(null);
 
   // Typing stays responsive while the grid below re-lays out.
   const deferredQuery = useDeferredValue(query);
@@ -54,42 +53,6 @@ export default function AllRepos({ openSlot }: { openSlot: ReactNode }) {
     if (state === "ready") headingRef.current?.focus();
   }, [state]);
 
-  /**
-   * Feeds --mx/--my to whichever card the pointer is over, driving the radial
-   * wash in globals.css. One delegated listener, batched into a single frame:
-   * pointermove fires far faster than paint, and writing a custom property per
-   * event would thrash style recalculation across every card on screen.
-   */
-  useEffect(() => {
-    const grid = gridRef.current;
-    if (!grid) return;
-    if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
-
-    let queued = false;
-    let latest: { card: HTMLElement; x: number; y: number } | null = null;
-
-    function onMove(event: PointerEvent) {
-      const card = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-card]");
-      if (!card) return;
-
-      const rect = card.getBoundingClientRect();
-      latest = { card, x: event.clientX - rect.left, y: event.clientY - rect.top };
-
-      if (queued) return;
-      queued = true;
-
-      requestAnimationFrame(() => {
-        if (latest) {
-          latest.card.style.setProperty("--mx", `${latest.x}px`);
-          latest.card.style.setProperty("--my", `${latest.y}px`);
-        }
-        queued = false;
-      });
-    }
-
-    grid.addEventListener("pointermove", onMove, { passive: true });
-    return () => grid.removeEventListener("pointermove", onMove);
-  }, [state]);
 
   const techs = useMemo(() => (data ? techIndex(data.projects) : []), [data]);
 
@@ -112,17 +75,17 @@ export default function AllRepos({ openSlot }: { openSlot: ReactNode }) {
 
   if (state === "idle" || state === "loading" || state === "error") {
     return (
-      <div className="mt-6 grid gap-5 md:grid-cols-2">
+      <div className="mt-6 grid gap-4 md:grid-cols-2">
         <button
           type="button"
           onClick={load}
           disabled={state === "loading"}
           data-cursor-label={state === "loading" ? "wait" : "load"}
-          className="panel group flex min-h-[240px] flex-col justify-between gap-8 p-7 text-left lift"
+          className="panel group flex min-h-[200px] flex-col justify-between gap-6 p-6 text-left lift"
         >
           <span className="text-[11px] text-dim">everything else</span>
 
-          <span className="font-display text-[2.25rem] leading-[1.05]">
+          <span className="font-display text-[1.75rem] leading-[1.05]">
             That&apos;s the curated set.
             <br />
             <span className="italic text-accent">The rest is public too.</span>
@@ -152,7 +115,7 @@ export default function AllRepos({ openSlot }: { openSlot: ReactNode }) {
     <div className="mt-6">
       <div ref={headingRef} tabIndex={-1} className="outline-none">
         <p className="text-xs text-dim">everything else</p>
-        <h2 className="mt-3 font-display text-[2.6rem] leading-none">
+        <h2 className="mt-3 font-display text-[2.25rem] leading-none">
           {data!.projects.length}{" "}
           <span className="italic">
             {data!.degraded ? "older projects." : "projects."}
@@ -161,7 +124,7 @@ export default function AllRepos({ openSlot }: { openSlot: ReactNode }) {
       </div>
 
       {data!.degraded ? (
-        <p className="mt-6 border border-err/40 bg-err/10 px-4 py-3 text-xs leading-[1.8] text-ink-mute">
+        <p className="mt-6 border border-err/40 px-4 py-3 text-xs leading-[1.75] text-ink-soft">
           Couldn&apos;t load the full list just now, so these are the older ones.{" "}
           <a
             href={`https://github.com/${GITHUB_USERNAME}`}
@@ -178,7 +141,7 @@ export default function AllRepos({ openSlot }: { openSlot: ReactNode }) {
 
       <div className="mt-6 flex flex-col gap-4">
         <label className="flex items-center gap-3 border border-line bg-panel px-4 py-3 transition-colors focus-within:border-dim">
-          <span className="text-xs text-accent">search</span>
+          <span className="text-xs text-dim">search</span>
           <input
             ref={searchRef}
             value={query}
@@ -224,7 +187,7 @@ export default function AllRepos({ openSlot }: { openSlot: ReactNode }) {
       </div>
 
       {visible.length === 0 ? (
-        <p className="mt-12 text-sm text-err">
+        <p className="mt-8 text-[13px] text-dim">
           Nothing matches that.
         </p>
       ) : null}
@@ -232,7 +195,6 @@ export default function AllRepos({ openSlot }: { openSlot: ReactNode }) {
       {/* Re-keyed on the filter so a changed result set replays the entrance
           stagger instead of snapping. The open slot always ends the grid. */}
       <div
-        ref={gridRef}
         key={`${activeTech ?? "all"}:${deferredQuery}`}
         className="project-grid mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
       >

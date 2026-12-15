@@ -33,9 +33,9 @@ function Cover({ project }: { project: FeaturedProject }) {
     : null;
 
   return (
-    <div className="flex h-full min-h-[240px] w-full flex-col justify-between gap-10 bg-[radial-gradient(120%_90%_at_0%_100%,var(--accent-soft),transparent_60%)] p-7 sm:p-10">
+    <div className="flex h-full min-h-[240px] w-full flex-col justify-between gap-8 p-6 sm:p-8">
       <span className="text-[11px] text-dim">{host ?? project.name}</span>
-      <span className="font-display text-[clamp(3.25rem,8vw,6.5rem)] italic leading-[0.9] tracking-[-0.02em] text-ink">
+      <span className="font-display text-[clamp(3rem,7vw,5rem)] italic leading-[0.9] tracking-[-0.02em] text-ink">
         {project.title}
         <span className="text-accent">.</span>
       </span>
@@ -82,7 +82,6 @@ function Card({
   const framed = Boolean(project.imageBackground);
   const [failed, setFailed] = useState(false);
   const imgRef = useRef<HTMLImageElement>(null);
-  const accent = project.tech[0]?.color ?? "#8B8FA3";
 
   useEffect(() => {
     markLoaded(imgRef.current);
@@ -91,10 +90,6 @@ function Card({
 
   const style = {
     "--stack-index": index,
-    "--card-rgb": (() => {
-      const value = parseInt(accent.replace("#", ""), 16);
-      return `${(value >> 16) & 255} ${(value >> 8) & 255} ${value & 255}`;
-    })(),
   } as CSSProperties;
 
   return (
@@ -104,7 +99,7 @@ function Card({
           scroll distance for cards to travel — they never visibly stack. Each
           card owning most of the viewport is what makes the effect read. */}
       <article
-        className={`stack-card group relative ${stacked ? "" : "lift "} grid overflow-hidden border border-line bg-panel shadow-[var(--shadow)] md:min-h-[min(30rem,64vh)] md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]`}
+        className={`stack-card group relative ${stacked ? "" : "lift "} grid overflow-hidden border border-line bg-panel shadow-[var(--shadow)] md:min-h-[min(28rem,60vh)] md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]`}
       >
         <div
           className={`img-frame relative overflow-hidden border-b border-line bg-chip md:aspect-auto md:border-b-0 md:border-r ${
@@ -144,7 +139,7 @@ function Card({
               }
               className={
                 own
-                  ? `h-full w-full transition-transform duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.03] ${
+                  ? `h-full w-full transition-transform duration-500 ease-[var(--ease)] group-hover:scale-[1.02] ${
                       framed ? "object-contain" : "object-cover"
                     }`
                   : "stack-media thumb h-full w-full object-cover"
@@ -153,35 +148,35 @@ function Card({
           )}
         </div>
 
-        <div className="stack-body flex flex-col justify-center gap-5 p-6 sm:p-10">
+        <div className="stack-body flex flex-col justify-center gap-4 p-6 sm:p-8">
           <div className="flex items-center justify-between gap-4 text-[11px] text-dim">
             <span className="flex items-center gap-2">
-              {project.homepage ? <span className="live-dot h-1.5 w-1.5 rounded-full bg-accent" /> : null}
+              {project.homepage ? <span aria-hidden className="h-1.5 w-1.5 bg-accent" /> : null}
               {project.kind}
             </span>
             {stacked ? (
-              <span>
+              <span className="tabular-nums">
                 {String(index + 1).padStart(2, "0")} / {String(total).padStart(2, "0")}
               </span>
             ) : null}
           </div>
 
-          <h2 className="font-display text-[clamp(2.2rem,4.4vw,3rem)] font-normal leading-none tracking-[-0.01em]">
+          <h2 className="font-display text-[clamp(2rem,3.6vw,2.75rem)] font-normal leading-none tracking-[-0.01em]">
             {project.title}
           </h2>
 
           {project.subtitle ? (
-            <p className="-mt-2 font-display text-[clamp(1.25rem,2.2vw,1.6rem)] italic leading-tight text-accent">
+            <p className="-mt-1 font-display text-[clamp(1.125rem,1.8vw,1.375rem)] italic leading-tight text-accent">
               {project.subtitle}
             </p>
           ) : null}
 
-          <p className="max-w-[56ch] text-[13px] leading-[1.8] text-ink-mute [text-wrap:pretty] sm:text-sm">
+          <p className="max-w-[56ch] text-[13px] leading-[1.75] text-ink-soft [text-wrap:pretty]">
             {project.blurb}
           </p>
 
           {project.outcome ? (
-            <p className="max-w-[56ch] border-l-2 border-accent pl-4 text-[13px] leading-[1.8] text-ink">
+            <p className="max-w-[56ch] border-l-2 border-line-strong pl-4 text-[13px] leading-[1.75] text-ink">
               {project.outcome}
             </p>
           ) : null}
@@ -200,13 +195,13 @@ function Card({
             </ul>
           ) : null}
 
-          <div className="flex flex-wrap gap-3 pt-1">
+          <div className="flex flex-wrap gap-2 pt-2">
             {project.homepage ? (
               <a
                 href={project.homepage}
                 {...external(project.homepage)}
                 data-cursor-label="visit"
-                className="btn btn-primary h-11 px-5 text-xs"
+                className="btn btn-primary btn-sm"
               >
                 visit <GoArrow href={project.homepage} />
               </a>
@@ -217,7 +212,7 @@ function Card({
                 target="_blank"
                 rel="noopener noreferrer"
                 data-cursor-label="code"
-                className="btn btn-ghost h-11 px-5 text-xs"
+                className="btn btn-ghost btn-sm"
               >
                 see the code
               </a>
