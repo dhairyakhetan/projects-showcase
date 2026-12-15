@@ -21,9 +21,14 @@ import { gloop } from "@/lib/sound";
  *
  * Spikes sit on a Fibonacci lattice. Each vertex is tied once, at start, to
  * its nearest spike and how far it is from that spike's tip, so a frame only
- * sets ~160 spike heights and moves every vertex by one multiply. Loaded with
- * import(), so three.js never sits on the page's first load, and it draws only
- * while something is moving.
+ * sets ~160 spike heights and moves every vertex by one multiply. It draws
+ * only while something is moving.
+ *
+ * Building it is the expensive part (the GL context, the lighting, compiling
+ * the shaders), and doing that the moment Home mounted made switching to Home
+ * stutter for over a second. So it's built once per visit, in small steps
+ * whenever the browser is idle, and kept: its canvas moves into the page when
+ * Home mounts and out again when it leaves, with nothing rebuilt.
  */
 
 const SPIKES = 160;
@@ -46,16 +51,50 @@ const smooth = (edge0: number, edge1: number, x: number) => {
 
 const accent = () => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#c8f55a";
 
-export function mountFerro(canvas: HTMLCanvasElement, onFirstFrame: () => void) {
+/** Resolves when the browser has a spare moment, so each step runs between frames, not in them. */
+function idle(timeout = 600) {
+  return new Promise<void>(resolve => {
+    if ("requestIdleCallback" in window) window.requestIdleCallback(() => resolve(), { timeout });
+    else setTimeout(resolve, 32);
+  });
+}
+
+export interface Drop {
+  /** Puts the drop in `host` and starts listening; returns the function that takes it out again. */
+  attach(host: HTMLElement): () => void;
+}
+
+let building: Promise<Drop> | null = null;
+
+/** The one drop for this visit, built the first time it's asked for. */
+export function getDrop(): Promise<Drop> {
+  building ??= build().catch(error => {
+    building = null;
+    throw error;
+  });
+  return building;
+}
+
+async function build(): Promise<Drop> {
+  await idle();
+
+  const canvas = document.createElement("canvas");
+  canvas.setAttribute("role", "img");
+  canvas.setAttribute("aria-label", "A drop of black ferrofluid whose spikes follow the pointer");
+  canvas.className = "block h-full w-full";
+
   const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: "high-performance" });
   renderer.setClearColor(0x000000, 0);
   renderer.toneMapping = ACESFilmicToneMapping;
+  // If the GPU drops the context, build a fresh drop next time Home asks.
+  canvas.addEventListener("webglcontextlost", () => (building = null));
+
+  await idle();
 
   const scene = new Scene();
   const pmrem = new PMREMGenerator(renderer);
-  const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   pmrem.dispose();
-  scene.environment = env;
 
   const camera = new PerspectiveCamera((2 * Math.atan(VIEW_HALF / CAMERA_Z) * 180) / Math.PI, 1, 0.1, 20);
   camera.position.z = CAMERA_Z;
@@ -65,10 +104,12 @@ export function mountFerro(canvas: HTMLCanvasElement, onFirstFrame: () => void) 
   rim.position.set(-3, 2.2, -2.5);
   scene.add(rim);
 
+  await idle();
+
   // Icosphere, welded so normals come out smooth rather than faceted. Every
   // frame reshapes each vertex on the CPU, so this is the drop's whole cost:
   // 64 was ~10 ms a frame on a laptop; 40 looks the same and takes under half.
-  const detail = canvas.clientWidth < 420 ? 30 : 40;
+  const detail = window.innerWidth < 640 ? 30 : 40;
   const raw = new IcosahedronGeometry(1, detail);
   raw.deleteAttribute("normal");
   raw.deleteAttribute("uv");
@@ -89,19 +130,24 @@ export function mountFerro(canvas: HTMLCanvasElement, onFirstFrame: () => void) 
   }
 
   // Half the lattice spacing, so each cone ends where its neighbour's begins.
+  // Tying vertices to spikes is a few million multiplies, so it's done in
+  // slices with a breather between them.
   const reach = Math.sqrt((4 * Math.PI) / SPIKES) * 0.5;
   const owner = new Uint16Array(count);
   const falloff = new Float32Array(count);
-  for (let v = 0; v < count; v++) {
-    const x = dir[v * 3], y = dir[v * 3 + 1], z = dir[v * 3 + 2];
-    let best = -2, index = 0;
-    for (let s = 0; s < SPIKES; s++) {
-      const d = x * spikes[s * 3] + y * spikes[s * 3 + 1] + z * spikes[s * 3 + 2];
-      if (d > best) (best = d), (index = s);
+  for (let from = 0; from < count; from += 4000) {
+    await idle();
+    for (let v = from; v < Math.min(count, from + 4000); v++) {
+      const x = dir[v * 3], y = dir[v * 3 + 1], z = dir[v * 3 + 2];
+      let best = -2, index = 0;
+      for (let s = 0; s < SPIKES; s++) {
+        const d = x * spikes[s * 3] + y * spikes[s * 3 + 1] + z * spikes[s * 3 + 2];
+        if (d > best) (best = d), (index = s);
+      }
+      const t = Math.max(0, 1 - Math.sqrt(Math.max(0, 2 - 2 * best)) / reach);
+      owner[v] = index;
+      falloff[v] = t * t;
     }
-    const t = Math.max(0, 1 - Math.sqrt(Math.max(0, 2 - 2 * best)) / reach);
-    owner[v] = index;
-    falloff[v] = t * t;
   }
 
   const material = new MeshPhysicalMaterial({
@@ -115,6 +161,10 @@ export function mountFerro(canvas: HTMLCanvasElement, onFirstFrame: () => void) 
   const mesh = new Mesh(geometry, material);
   scene.add(mesh);
 
+  // The clearcoat shaders compile in the background instead of freezing the
+  // page on the first render.
+  await renderer.compileAsync(scene, camera).catch(() => undefined);
+
   const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const pointer = { x: 0, y: 0, has: false, lastMove: 0 };
   const mx = { x: -0.4, v: 0 };
@@ -125,11 +175,8 @@ export function mountFerro(canvas: HTMLCanvasElement, onFirstFrame: () => void) 
   let spin = 0;
   let raf = 0;
   let last = performance.now();
-  let visible = true;
-  let first = true;
-  // Nothing draws until the shaders are compiled (see the end of mount).
-  let ready = false;
-  let disposed = false;
+  let visible = false;
+  let attached = false;
 
   function shape(time: number) {
     // The magnet, turned into the mesh's own frame (it spins about y).
@@ -168,10 +215,6 @@ export function mountFerro(canvas: HTMLCanvasElement, onFirstFrame: () => void) 
   function render(time: number) {
     shape(time);
     renderer.render(scene, camera);
-    if (first) {
-      first = false;
-      onFirstFrame();
-    }
   }
 
   function frame(now: number) {
@@ -195,11 +238,11 @@ export function mountFerro(canvas: HTMLCanvasElement, onFirstFrame: () => void) 
     spin += dt * 0.1;
     render(now / 1000);
 
-    if (visible && (now - pointer.lastMove < 2500 || !settled)) raf = requestAnimationFrame(frame);
+    if (attached && visible && (now - pointer.lastMove < 2500 || !settled)) raf = requestAnimationFrame(frame);
   }
 
   function wake() {
-    if (ready && !raf && visible && !still) {
+    if (attached && !raf && visible && !still) {
       last = performance.now();
       raf = requestAnimationFrame(frame);
     }
@@ -236,59 +279,55 @@ export function mountFerro(canvas: HTMLCanvasElement, onFirstFrame: () => void) 
     wake();
   }
 
-  const sizes = new ResizeObserver(() => {
-    resize();
-    if (ready) render(performance.now() / 1000);
-  });
-  sizes.observe(canvas);
+  return {
+    attach(host) {
+      host.appendChild(canvas);
+      attached = true;
+      visible = true;
 
-  const sight = new IntersectionObserver(([entry]) => {
-    visible = entry.isIntersecting;
-    if (visible) wake();
-  });
-  sight.observe(canvas);
+      const sizes = new ResizeObserver(() => {
+        resize();
+        render(performance.now() / 1000);
+      });
+      sizes.observe(canvas);
 
-  const theme = new MutationObserver(() => {
-    rim.color.set(accent());
-    if (ready) render(performance.now() / 1000);
-  });
-  theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+      const sight = new IntersectionObserver(([entry]) => {
+        visible = entry.isIntersecting;
+        if (visible) wake();
+      });
+      sight.observe(canvas);
 
-  resize();
+      const theme = new MutationObserver(() => {
+        rim.color.set(accent());
+        render(performance.now() / 1000);
+      });
+      theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 
-  // Compiling the clearcoat material's shaders blocks the page for a moment if
-  // the first render has to do it; compileAsync lets the GPU do it in the
-  // background, and the drop starts once it's done.
-  renderer
-    .compileAsync(scene, camera)
-    .catch(() => undefined)
-    .then(() => {
-      if (disposed) return;
-      ready = true;
-      render(0);
+      resize();
+      // The theme may have changed while Home was closed.
+      rim.color.set(accent());
+      render(performance.now() / 1000);
       // It arrives with a little rise of its spikes, then settles to rest.
       if (!still) kick.v += 1.6;
       pointer.lastMove = performance.now();
       wake();
-    });
 
-  window.addEventListener("pointermove", onMove, { passive: true });
-  window.addEventListener("pointerdown", onDown, { passive: true });
-  document.documentElement.addEventListener("pointerleave", onLeave);
+      window.addEventListener("pointermove", onMove, { passive: true });
+      window.addEventListener("pointerdown", onDown, { passive: true });
+      document.documentElement.addEventListener("pointerleave", onLeave);
 
-  return () => {
-    disposed = true;
-    cancelAnimationFrame(raf);
-    sizes.disconnect();
-    sight.disconnect();
-    theme.disconnect();
-    window.removeEventListener("pointermove", onMove);
-    window.removeEventListener("pointerdown", onDown);
-    document.documentElement.removeEventListener("pointerleave", onLeave);
-    geometry.dispose();
-    material.dispose();
-    env.dispose();
-    renderer.dispose();
-    renderer.forceContextLoss();
+      return () => {
+        attached = false;
+        cancelAnimationFrame(raf);
+        raf = 0;
+        sizes.disconnect();
+        sight.disconnect();
+        theme.disconnect();
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerdown", onDown);
+        document.documentElement.removeEventListener("pointerleave", onLeave);
+        canvas.remove();
+      };
+    },
   };
 }
