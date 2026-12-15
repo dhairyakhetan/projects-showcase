@@ -548,6 +548,12 @@ The status bar's icons are small line SVGs, not ⎇ / ♪ glyphs.
   nearest spike once at start, so a frame sets ~160 heights and one multiply per
   vertex. three.js is `import()`ed after the page is up and the drop fades in on its
   first frame. Idle-stops; static under reduced motion; CSS sphere if WebGL is missing.
+  **Cost** (measured 15 Dec 2026): every frame reshapes and re-normals the whole mesh on the
+  CPU, so the mesh density is the drop's price. Icosphere detail 64 took ~10 ms a frame on a
+  laptop and blocked the page whenever the pointer moved; it is now 40 (30 under 420px wide),
+  about 4 ms, which looks the same. Shaders compile with `renderer.compileAsync` before the
+  first frame so they don't freeze the page. Other pages never load three.js. (Home's LCP
+  reads ~2.7 s in tests only because the rolling "I build …" word counts as new content.)
 - **Removed on 10 Dec 2026, at his request** ("remove the loading page entirely along
   with all of that fluid bs"): the loading dock (the theatrical intro), the particle
   liquid round the main buttons and the liquid page floods. Don't bring them back.

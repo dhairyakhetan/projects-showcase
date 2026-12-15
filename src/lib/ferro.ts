@@ -65,8 +65,10 @@ export function mountFerro(canvas: HTMLCanvasElement, onFirstFrame: () => void) 
   rim.position.set(-3, 2.2, -2.5);
   scene.add(rim);
 
-  // Icosphere, welded so normals come out smooth rather than faceted.
-  const detail = canvas.clientWidth < 420 ? 44 : 64;
+  // Icosphere, welded so normals come out smooth rather than faceted. Every
+  // frame reshapes each vertex on the CPU, so this is the drop's whole cost:
+  // 64 was ~10 ms a frame on a laptop; 40 looks the same and takes under half.
+  const detail = canvas.clientWidth < 420 ? 30 : 40;
   const raw = new IcosahedronGeometry(1, detail);
   raw.deleteAttribute("normal");
   raw.deleteAttribute("uv");
@@ -125,6 +127,9 @@ export function mountFerro(canvas: HTMLCanvasElement, onFirstFrame: () => void) 
   let last = performance.now();
   let visible = true;
   let first = true;
+  // Nothing draws until the shaders are compiled (see the end of mount).
+  let ready = false;
+  let disposed = false;
 
   function shape(time: number) {
     // The magnet, turned into the mesh's own frame (it spins about y).
@@ -194,7 +199,7 @@ export function mountFerro(canvas: HTMLCanvasElement, onFirstFrame: () => void) 
   }
 
   function wake() {
-    if (!raf && visible && !still) {
+    if (ready && !raf && visible && !still) {
       last = performance.now();
       raf = requestAnimationFrame(frame);
     }
@@ -233,7 +238,7 @@ export function mountFerro(canvas: HTMLCanvasElement, onFirstFrame: () => void) 
 
   const sizes = new ResizeObserver(() => {
     resize();
-    render(performance.now() / 1000);
+    if (ready) render(performance.now() / 1000);
   });
   sizes.observe(canvas);
 
@@ -245,22 +250,34 @@ export function mountFerro(canvas: HTMLCanvasElement, onFirstFrame: () => void) 
 
   const theme = new MutationObserver(() => {
     rim.color.set(accent());
-    render(performance.now() / 1000);
+    if (ready) render(performance.now() / 1000);
   });
   theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 
   resize();
-  render(0);
-  // It arrives with a little rise of its spikes, then settles to rest.
-  if (!still) kick.v += 1.6;
-  pointer.lastMove = performance.now();
-  wake();
+
+  // Compiling the clearcoat material's shaders blocks the page for a moment if
+  // the first render has to do it; compileAsync lets the GPU do it in the
+  // background, and the drop starts once it's done.
+  renderer
+    .compileAsync(scene, camera)
+    .catch(() => undefined)
+    .then(() => {
+      if (disposed) return;
+      ready = true;
+      render(0);
+      // It arrives with a little rise of its spikes, then settles to rest.
+      if (!still) kick.v += 1.6;
+      pointer.lastMove = performance.now();
+      wake();
+    });
 
   window.addEventListener("pointermove", onMove, { passive: true });
   window.addEventListener("pointerdown", onDown, { passive: true });
   document.documentElement.addEventListener("pointerleave", onLeave);
 
   return () => {
+    disposed = true;
     cancelAnimationFrame(raf);
     sizes.disconnect();
     sight.disconnect();
