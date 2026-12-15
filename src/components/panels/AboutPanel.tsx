@@ -15,7 +15,7 @@ type Mode = "jee" | "code";
  * A missing file means initials, not a broken-image icon (see
  * confirmFailure for why that's checked carefully).
  */
-function Portrait({ className = "p-6 sm:p-8" }: { className?: string }) {
+function Portrait() {
   const [failed, setFailed] = useState(false);
   const ref = useRef<HTMLImageElement>(null);
 
@@ -25,8 +25,9 @@ function Portrait({ className = "p-6 sm:p-8" }: { className?: string }) {
   }, []);
 
   return (
-    <div className={`group flex items-center justify-center ${className}`}>
-      <div className="img-frame aspect-[577/636] w-full max-w-[240px] overflow-hidden border border-line bg-chip">
+    /* 360px at most: the file is 577 wide, so any bigger turns soft on a sharp screen. */
+    <figure className="group w-full max-w-[280px] lg:max-w-[360px]">
+      <div className="img-frame aspect-[577/636] w-full overflow-hidden border border-line bg-chip">
         {failed ? (
           <div className="flex h-full w-full items-center justify-center font-display text-7xl text-faint">
             {identity.name
@@ -48,11 +49,11 @@ function Portrait({ className = "p-6 sm:p-8" }: { className?: string }) {
           />
         )}
       </div>
-    </div>
+    </figure>
   );
 }
 
-/** The facts beside the photo — what used to be an object literal, in words. */
+/** The facts, in a band under the photo and the words. */
 function Facts() {
   const { facts } = about;
 
@@ -71,18 +72,15 @@ function Facts() {
         <span>in short</span>
       </div>
 
-      <div className="grid items-center gap-1 sm:grid-cols-[minmax(0,200px)_minmax(0,1fr)]">
-        <Portrait className="p-5 pb-0 sm:pb-5 sm:pr-0" />
-
-        <dl className="px-5 py-4 sm:px-6 sm:py-5">
-          {rows.map(([term, value]) => (
-            <div key={term} className="flex flex-col gap-1 border-b border-line-soft py-3 last:border-b-0">
-              <dt className="text-[11px] text-dim">{term}</dt>
-              <dd className="text-[13px] text-ink">{value}</dd>
-            </div>
-          ))}
-        </dl>
-      </div>
+      {/* Hairlines come from the gap showing the panel's line colour through. */}
+      <dl className="grid grid-cols-2 gap-px bg-line-soft md:grid-cols-3 xl:grid-cols-6">
+        {rows.map(([term, value]) => (
+          <div key={term} className="flex flex-col gap-1 bg-panel px-5 py-4">
+            <dt className="text-[11px] text-dim">{term}</dt>
+            <dd className="text-[13px] text-ink">{value}</dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }
@@ -92,54 +90,54 @@ export default function AboutPanel() {
   const [mode, setMode] = useState<Mode>("jee");
 
   return (
-    <section
-      aria-label="About"
-      className="grid min-h-[calc(100svh-var(--header-h)-var(--status-h)-7rem)] items-center gap-12 xl:grid-cols-[minmax(0,1fr)_520px] xl:gap-16"
-    >
-      <div className="flex flex-col gap-6">
+    <section aria-label="About" className="flex flex-col gap-12">
+      <div className="grid items-center gap-8 lg:grid-cols-[360px_minmax(0,1fr)] lg:gap-16">
         <Reveal>
-          <Eyebrow id="about" />
+          <Portrait />
         </Reveal>
 
-        <Reveal delay={80}>
-          <h1 className="page-title">
-            {about.heading[0]}
-            <br />
-            {about.heading[1]} <span className="italic text-accent">{about.heading[2]}</span>
-          </h1>
-        </Reveal>
+        <div className="flex flex-col gap-6">
+          <Reveal delay={60}>
+            <Eyebrow id="about" />
+          </Reveal>
 
-        <Reveal delay={160}>
-          <div role="group" aria-label="Mode" className="flex w-max border border-line">
-            {(["jee", "code"] as const).map(value => (
-              <button
-                key={value}
-                type="button"
-                onClick={() => setMode(value)}
-                aria-pressed={mode === value}
-                data-cursor-label="switch"
-                className={`h-9 px-4 text-xs font-medium transition-[color,background-color,transform] duration-150 active:scale-[0.98] ${
-                  mode === value ? "bg-accent text-on-accent" : "text-dim hover:text-ink"
-                }`}
-              >
-                {value === "jee" ? "JEE mode" : "code mode"}
-              </button>
-            ))}
-          </div>
-        </Reveal>
+          <Reveal delay={120}>
+            <h1 className="page-title">
+              {about.heading[0]}
+              <br />
+              {about.heading[1]} <span className="italic text-accent">{about.heading[2]}</span>
+            </h1>
+          </Reveal>
 
-        <Reveal delay={220}>
-          {/* Re-keyed so switching modes replays the page-in. */}
-          <p
-            key={mode}
-            className="panel-enter body-copy max-w-[58ch]"
-          >
-            {about.modes[mode]}
-          </p>
-        </Reveal>
+          <Reveal delay={180}>
+            <div role="group" aria-label="Mode" className="flex w-max border border-line">
+              {(["jee", "code"] as const).map(value => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setMode(value)}
+                  aria-pressed={mode === value}
+                  data-cursor-label="switch"
+                  className={`h-9 px-4 text-xs font-medium transition-[color,background-color,transform] duration-150 active:scale-[0.98] ${
+                    mode === value ? "bg-accent text-on-accent" : "text-dim hover:text-ink"
+                  }`}
+                >
+                  {value === "jee" ? "JEE mode" : "code mode"}
+                </button>
+              ))}
+            </div>
+          </Reveal>
+
+          <Reveal delay={240}>
+            {/* Re-keyed so switching modes replays the page-in. */}
+            <p key={mode} className="panel-enter body-copy max-w-[58ch]">
+              {about.modes[mode]}
+            </p>
+          </Reveal>
+        </div>
       </div>
 
-      <Reveal delay={200}>
+      <Reveal delay={300}>
         <Facts />
       </Reveal>
     </section>

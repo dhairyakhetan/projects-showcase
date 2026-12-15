@@ -579,9 +579,12 @@ what `ls` means.
 - **Home** — serif name (`Dhairya` / *Khetan.*), "I build …" with the last word
   rolling between `home.typed`, blurb, then a "see projects" button and a
   magnetic "say hi". Right side: the ferrofluid blob, captioned "fig. 01".
-- **About** — "A student first. A programmer *every other hour.*", a JEE mode /
-  code mode toggle (opens on JEE), and the photo beside a plain fact list (no
-  "favourite project" row — removed at his request, 15 Nov 2026).
+- **About** — laid out on 15 Dec 2026 as he asked: the photo on the left (360px at most,
+  since `me.webp` is only 577 wide; above the words on a phone), and on the right "A
+  student first. A programmer *every other hour.*", a JEE mode / code mode toggle (opens on
+  JEE) and its paragraph. The plain fact list runs across the bottom as an "in short" band
+  (six across on wide screens, three, then two on a phone). No "favourite project" row —
+  removed at his request, 15 Nov 2026.
 - **Qualification** — rebuilt 15 Dec 2026 (he called it subpar). A track across the top:
   2026 (Class 10) → now → 2028 (JEE), the filled part placed by today's date in the browser
   (`qualification.track` in `content.ts`; the server draws it empty, so no hydration
