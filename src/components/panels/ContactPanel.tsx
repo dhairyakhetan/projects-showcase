@@ -7,10 +7,11 @@ import Eyebrow from "@/components/Eyebrow";
 import { contact } from "@/lib/content";
 
 /**
- * Hands the message to the visitor's own mail app rather than pretending to
- * deliver it. There's no backend here, and a form that prints "delivered"
- * without sending anything is worse than no form — so the success state says
- * exactly what happened: a draft was opened, and they still have to hit send.
+ * Opens a WhatsApp chat with me, the message already typed, rather than
+ * pretending to deliver it. There's no backend here, and a form that prints
+ * "delivered" without sending anything is worse than no form — so the success
+ * state says exactly what happened: the chat opened, and they still have to hit
+ * send. The number is never shown; it's only in the link.
  */
 function Composer() {
   const [name, setName] = useState("");
@@ -26,9 +27,14 @@ function Composer() {
       return;
     }
 
-    const subject = encodeURIComponent(`Hi from ${name.trim()}`);
-    const body = encodeURIComponent(message.trim());
-    window.location.href = `mailto:${contact.email}?subject=${subject}&body=${body}`;
+    const text = encodeURIComponent(`Hi, I'm ${name.trim()}.\n\n${message.trim()}`);
+    const url = `https://wa.me/${contact.whatsapp}?text=${text}`;
+
+    // A new tab keeps the page here; on a phone wa.me hands straight to the app.
+    // If a popup blocker stops the tab, go in this one instead.
+    const tab = window.open(url, "_blank");
+    if (tab) tab.opener = null;
+    else window.location.href = url;
     setOpened(true);
   }
 
@@ -52,7 +58,7 @@ function Composer() {
             packing your message<span className="text-accent"> ...... done</span>
           </p>
           <p>
-            opening your mail app<span className="text-accent"> ..... done</span>
+            opening WhatsApp<span className="text-accent"> .......... done</span>
           </p>
           <p className="mt-2 font-display text-[clamp(1.75rem,4vw,2.25rem)] leading-[1.05]">
             Thanks, {name.trim()}. <span className="italic text-accent">Hit send there.</span>
@@ -113,7 +119,7 @@ function Composer() {
               {missing ? "Add your name and a message first." : null}
             </span>
             <button type="submit" data-cursor-label="send" className="btn btn-primary">
-              send <span aria-hidden>↵</span>
+              send on WhatsApp <span aria-hidden>↵</span>
             </button>
           </div>
         </form>

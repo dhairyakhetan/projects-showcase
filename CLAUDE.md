@@ -38,7 +38,7 @@ odd until you know what broke last time.
   - `omrakhi` — his father's business, Om Rakhi Udyog (WIP), `https://omrakhi.vercel.app`
   - `GOAT-GPT` — AI that answers Messi/Ronaldo questions from their stats
   - `mcu-watchlist` — every Marvel release from Phase 1, release vs chronological order
-- Contacts: email `dhairyaplayz97@proton.me` · GitHub `dhairyakhetan` ·
+- Contacts: email `dhairyaplayz97@gmail.com` · GitHub `dhairyakhetan` ·
   LinkedIn `https://www.linkedin.com/in/dhairya-khetan-aa6392364/` ·
   LeetCode `https://leetcode.com/u/anWtedW7Hw/` (a beginner, and fine saying so) ·
   Instagram `dhairyakhetan`.
@@ -612,8 +612,7 @@ what `ls` means.
   Currently featured: **TerraNotes**, **Archer MRSI**, then **Luna Dine**.
 - **Contact** — "Let's *talk.*", rows that say what each platform is for (**never
   print the handle** — it's his name on all of them). Note text is a size smaller
-  than the label. Email row copies on click. The form opens the visitor's own mail
-  app with the message filled in — it never pretends to send.
+  than the label. Email row copies on click. The form opens WhatsApp (`wa.me`, new tab, or this tab if a popup blocker stops it) with the message typed, to his number in `contact.whatsapp`. **Never print that number** on the page (he asked, 15 Dec 2026); it's only in the link. It never pretends to send.
 
 ### Projects data
 
@@ -698,6 +697,5 @@ that PID.
 ## Still open
 
 - Live URLs for `shoppy` and `mcu-watchlist`.
-- Confirm `dhairyaplayz97@proton.me` should be public.
 - School name, board, Class 10 score, JEE target — only if he wants them shown.
 - Whether `Wisdom-Woods` stays excluded from the repo list.

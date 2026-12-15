@@ -150,7 +150,13 @@ export const contact = {
   intro:
     "Want to build something together, have feedback on a project, or just want to say " +
     "hi? I reply after homework — usually.",
-  email: "dhairyaplayz97@proton.me", // TODO confirm this is the address you want public
+  email: "dhairyaplayz97@gmail.com",
+
+  /**
+   * Where the Contact form's message goes, as a wa.me number (91 = India). Never
+   * printed on the page; it only builds the link the form opens.
+   */
+  whatsapp: "919875638300",
 
   /**
    * `note` says what the platform is FOR — never the handle. On a page with my
