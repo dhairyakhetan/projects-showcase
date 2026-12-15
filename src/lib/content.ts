@@ -186,6 +186,50 @@ export const contact = {
   ],
 } as const;
 
+/**
+ * The Play page. Each game is its own page on this site; `image` is a real
+ * screenshot of it (public/play/). The first one gets the wide card.
+ */
+export const games = {
+  intro: "Built for fun, between mock tests. They run in the browser, on a laptop or a phone.",
+  list: [
+    {
+      href: "/blackjack",
+      title: "Blackjack",
+      kind: "solo or two players",
+      blurb:
+        "Blackjack against the dealer, with the odds worked out properly. It started as my " +
+        "Python game and I ported it to JavaScript. Play on your own, or online with a " +
+        "friend: one of you deals, the other plays.",
+      meta: ["works offline", "online with a friend"],
+      image: "/play/blackjack.webp",
+      imageAlt: "A blackjack table: the dealer shows a seven, the player holds a queen and a jack",
+    },
+    {
+      href: "/poker",
+      title: "Poker",
+      kind: "up to six players",
+      blurb:
+        "Texas Hold'em with friends or bots. Send a four-letter table code to invite people. " +
+        "The bots keep track of how you play and will call your bluffs.",
+      meta: ["play money only", "bots or friends"],
+      image: "/play/poker.webp",
+      imageAlt: "A poker table with five cards on the board and three bots around it",
+    },
+    {
+      href: "/blockgame",
+      title: "Blocks",
+      kind: "one player",
+      blurb:
+        "An 8×8 block puzzle. Drag pieces onto the board and clear full rows and columns. " +
+        "Three modes: Normal, Rigged and Satisfying.",
+      meta: ["works offline"],
+      image: "/play/blocks.webp",
+      imageAlt: "An 8×8 board half full of bright blocks, with the score at 57",
+    },
+  ],
+} as const;
+
 export const projects = {
   /**
    * Hand-picked, hand-written, and rendered without touching the worker — the
@@ -354,6 +398,14 @@ export const panels = [
     description:
       "Email, GitHub, LinkedIn, LeetCode and Instagram — or send a quick message. I reply " +
       "after homework, usually.",
+  },
+  {
+    id: "play",
+    label: "Play",
+    file: "play/",
+    description:
+      "Games I built for fun: blackjack against the dealer or a friend, Texas Hold'em with " +
+      "friends or bots, and an 8×8 block puzzle. They run in the browser, laptop or phone.",
   },
 ] as const;
 

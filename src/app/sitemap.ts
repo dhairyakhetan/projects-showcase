@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 import { panels, SITE_URL } from "@/lib/content";
 
-/** The five pages, plus the simulator he features. */
+/** The six pages, the simulator he features, and the games the Play page links. */
 export default function sitemap(): MetadataRoute.Sitemap {
   return [
     ...panels.map(panel => ({
@@ -9,6 +9,10 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: "monthly" as const,
       priority: panel.id === "home" ? 1 : 0.8,
     })),
-    { url: `${SITE_URL}/archer-mrsi`, changeFrequency: "monthly" as const, priority: 0.6 },
+    ...["archer-mrsi", "blackjack", "poker", "blockgame"].map(path => ({
+      url: `${SITE_URL}/${path}`,
+      changeFrequency: "monthly" as const,
+      priority: 0.6,
+    })),
   ];
 }

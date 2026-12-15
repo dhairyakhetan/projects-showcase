@@ -49,7 +49,7 @@ function Tabs({ active, compact }: { active: string; compact?: boolean }) {
             href={`/${panel.id}`}
             aria-current={on ? "page" : undefined}
             data-cursor-label="open"
-            className={`group relative flex shrink-0 items-center gap-2 border-r border-rule px-4 text-xs transition-colors lg:px-5 ${
+            className={`group relative flex shrink-0 items-center gap-2 border-r border-rule px-4 text-xs transition-colors lg:px-3 xl:px-5 ${
               on ? "text-ink" : "text-dim hover:text-ink"
             }`}
           >
@@ -202,7 +202,7 @@ export default function Chrome({ children }: { children: React.ReactNode }) {
             href="/home"
             aria-label={`${identity.name}, home`}
             data-cursor-label="home"
-            className="flex items-center gap-0.5 px-5 text-lg font-medium md:px-8 md:pr-6"
+            className="flex items-center gap-0.5 px-5 text-lg font-medium md:px-8 md:pr-6 lg:px-6 lg:pr-4 xl:px-8 xl:pr-6"
           >
             <span>dk</span>
             <span className="caret text-accent">_</span>

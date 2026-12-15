@@ -3,12 +3,13 @@ import { notFound } from "next/navigation";
 import AboutPanel from "@/components/panels/AboutPanel";
 import ContactPanel from "@/components/panels/ContactPanel";
 import HomePanel from "@/components/panels/HomePanel";
+import PlayPanel from "@/components/panels/PlayPanel";
 import ProjectsPanel from "@/components/panels/ProjectsPanel";
 import QualificationPanel from "@/components/panels/QualificationPanel";
 import { panels, type PanelId } from "@/lib/content";
 import { pageMetadata } from "@/lib/metadata";
 
-/** All five are prerendered; anything else 404s rather than rendering empty. */
+/** All six are prerendered; anything else 404s rather than rendering empty. */
 export function generateStaticParams() {
   return panels.map(panel => ({ panel: panel.id }));
 }
@@ -45,6 +46,7 @@ export default async function PanelPage({ params }: { params: Promise<{ panel: s
       {panel === "qualification" ? <QualificationPanel /> : null}
       {panel === "projects" ? <ProjectsPanel /> : null}
       {panel === "contact" ? <ContactPanel /> : null}
+      {panel === "play" ? <PlayPanel /> : null}
     </div>
   );
 }
