@@ -55,10 +55,17 @@ content — edit that file. Anything marked `// TODO` there is a known gap.
   deploys `main` to production. This holds even when a session is set up with its
   own `claude/...` branch: pushing that branch as well is fine, but the work isn't
   done until it's on `main`. Don't open PRs unless asked.
+- **Vercel builds `main` only** (`vercel.json` `ignoreCommand`, 15 Dec 2026). The free plan
+  runs one build at a time, so a preview of a `claude/...` branch pushed just before `main`
+  used to hold production in the queue for a couple of minutes. A push to `main` that only
+  touches `cloudflare/`, `CLAUDE.md` or `README.md` is skipped too (it diffs against the last
+  deployed commit; if that commit can't be found it builds). Turbopack builds
+  (`next build --turbopack`) were tried and rejected: ~5 s faster, but shared JS went from
+  103 kB to 178 kB.
 - **He checks on the Vercel domain, never localhost.** Test locally yourself before
   pushing (see *Testing*), then say what changed in plain words.
 - **Keep the root clean.** He objected loudly to clutter. Root holds only config
-  files plus `cloudflare/`, `public/`, `src/`. Static files go in `public/`. No
+  files (`vercel.json` included) plus `cloudflare/`, `public/`, `src/`. Static files go in `public/`. No
   wrangler config, no stray READMEs in subfolders.
 - **Keep comments to the ones that explain a non-obvious decision.** No narration.
 - Commit messages: imperative subject, a body explaining *why*.
