@@ -80,11 +80,11 @@ content — edit that file. Anything marked `// TODO` there is a known gap.
 src/app/
   globals.css                 design tokens, both themes, all CSS animations
   global-not-found.tsx        the 404 for any URL, in the portfolio's chrome
-  sitemap.ts, robots.ts       the five pages
+  sitemap.ts, robots.ts       the six pages, Archer and the three games
   (site)/                     the portfolio — its own root layout
     layout.tsx                metadata, theme-color, pre-paint scripts, <Chrome>
     page.tsx                  "/" → redirect to /home
-    [panel]/page.tsx          /home /about /qualification /projects /contact
+    [panel]/page.tsx          /home /about /qualification /projects /contact /play
     opengraph-image.tsx       link preview for every portfolio page
   api/repos/route.ts          same-origin JSON for the full repo list
   product-funny/              STRATA fridge concept: strata.html served as-is
@@ -109,7 +109,7 @@ next.config.ts                experimental.globalNotFound + file tracing for /po
   Python/tkinter program and was **ported to plain JavaScript** the same day
   (the Pyodide version was slow to load and heavy on phones). `src/app/blackjack/`
   is a static HTML shell (like `/product-funny`, outside the portfolio chrome,
-  **unlisted** from the nav and sitemap; reachable from the ⌘K menu as "Play
+  linked from the Play page and in the sitemap since 15 Dec 2026, and in the ⌘K menu as "Play
   blackjack"), and `public/blackjack/` holds the game: `js/` (ES modules),
   `assets/` (his pre-rendered artwork and sounds), `manifest.webmanifest` + icons.
   - **Engine** (`engine.js`, `strategy.js`) is a line-by-line port: a round is a
@@ -261,7 +261,7 @@ next.config.ts                experimental.globalNotFound + file tracing for /po
     `BJ.store`, `BJ.hits`) and a scripted shoe is `BJ.scene.shoe.stack.push(Card.parse("10S"), ...)`
     (player, dealer up, player, dealer hole, then draws).
 - `/poker` is multiplayer Texas Hold'em (added 28 Nov 2026), built the same way as
-  blackjack: a static HTML shell (`src/app/poker/`, unlisted, reachable from ⌘K as
+  blackjack: a static HTML shell (`src/app/poker/`, linked from the Play page, and in ⌘K as
   "Play poker with friends") around `public/poker/`, drawn on one canvas. It
   **imports blackjack's `core.js`, `assets.js` and `sound.js` straight from
   `/blackjack/js/`** (so the card art, chips, sounds, buttons and modals are the same
@@ -412,7 +412,7 @@ next.config.ts                experimental.globalNotFound + file tracing for /po
   (`/archer-mrsi/...`) because the URL has no trailing slash. To update it, copy the new files over; keep those edits.
 - `/blockgame` is a block puzzle (added 2 Dec 2026, from a screenshot he sent): an 8×8 board,
   three pieces to drag on, full rows and columns clear, combos and a best score. One self-contained
-  file, `src/app/blockgame/page.html` (served by `route.ts`, outside the portfolio chrome, unlisted;
+  file, `src/app/blockgame/page.html` (served by `route.ts`, outside the portfolio chrome, linked from the Play page;
   ⌘K → "Play blocks"). The menu is just Play / New game / Options / back to the site.
   - **Modes** (Options, he asked for exactly these three): **Normal** deals random sets, steered
     toward ones that can all be placed. **Rigged** plays normally, then from a random set between
@@ -483,7 +483,8 @@ An editor, not a brochure. Based on a Claude Design canvas he provided.
   paint.
 - Header: `dk_` logo, numbered tabs with a plain name and a faint file tag
   (`01 Home.js`, `02 About.md`, `03 Qualification.json`, `04 Projects/`,
-  `05 Contact.sh` — `fileTag()` in `Eyebrow.tsx`), a rolling IST clock, theme
+  `05 Contact.sh`, `06 Play/` — `fileTag()` in `Eyebrow.tsx`; at `lg` the tabs pad
+  tighter so all six fit beside the theme toggle at 1024px), a rolling IST clock, theme
   toggle. Below `lg` the tabs get their own scrollable row. Each page opens with
   the same `0N / Name.ext` eyebrow.
 - Footer looks like an IDE status bar, and **every item in it works** (he called
@@ -614,6 +615,13 @@ what `ls` means.
   visit button before it was ever on screen (Archer is ~710px; 1366×768 laptops).
   Copy measure is 56ch so both cards fit with the stack sliver at 1440×900.
   Currently featured: **TerraNotes**, **Archer MRSI**, then **Luna Dine**.
+- **Play** (added 15 Dec 2026, tab `06 Play/`) — "Things to *play.*": blackjack as one wide
+  card, poker and blocks side by side under it (he dislikes rows of three). Each whole card
+  is a plain `<a>` to the game (they're static pages outside the app, so `next/link` would
+  gain nothing). Text and pictures are in `games` in `content.ts`; the pictures in
+  `public/play/` are real screenshots (blackjack and poker cropped from their `table.jpg`,
+  blocks taken from a game in progress), in full colour. Retake one if its game's look
+  changes. Archer stays on Projects.
 - **Contact** — "Let's *talk.*", rows that say what each platform is for (**never
   print the handle** — it's his name on all of them). Note text is a size smaller
   than the label. Email row copies on click. The form opens WhatsApp (`wa.me`, new tab, or this tab if a popup blocker stops it) with the message typed, to his number in `contact.whatsapp`. **Never print that number** on the page (he asked, 15 Dec 2026); it's only in the link. It never pretends to send.
